@@ -186,10 +186,11 @@ async function revealAnswer(){
  if(cur[3]){const u=document.createElement('span');u.className='unit';u.textContent=cur[3];box.appendChild(u)}
  const digitIdx=cells.map((c,i)=>c.classList.contains('sep')?-1:i).filter(i=>i>=0);
  const lastIdx=digitIdx[digitIdx.length-1];
- /* 上の桁から順に止める。最後の桁だけ溜める */
+ /* 下の桁から順に止め、一番大きい位(先頭の桁)を最後に溜めて表示する */
+ const topIdx=digitIdx[0],n=digitIdx.length;
  const spinning=new Set(digitIdx);let stopAt={};
- digitIdx.forEach((i,k)=>stopAt[i]=10+k*7);
- if(digitIdx.length>1)stopAt[lastIdx]=10+(digitIdx.length-1)*7+20;
+ digitIdx.forEach((i,k)=>stopAt[i]=10+(n-1-k)*7);
+ if(n>1)stopAt[topIdx]=10+(n-1)*7+20;
  let k=0;
  while(spinning.size){
   for(const i of [...spinning]){
@@ -199,7 +200,7 @@ async function revealAnswer(){
   }
   flapSnd();
   const slowLast=spinning.size===1&&digitIdx.length>1;
-  await sleep(slowLast?60+ (k-(stopAt[lastIdx]-20))*9:55);
+  await sleep(slowLast?60+ (k-(stopAt[topIdx]-20))*9:55);
   k++;
  }
  heartbeat(false);$('app').classList.remove('reach');
