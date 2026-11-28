@@ -248,7 +248,7 @@ async function throwDice(finals,starts,outs){
     }
     if(!d.flew&&dist>R-rc){
      const nx=dx/dist,ny=dy/dist,vn=d.vx*nx+d.vy*ny;
-     if(vn>0){d.vx-=1.9*vn*nx;d.vy-=1.9*vn*ny;d.w+=(rand()-.5)*14;chin(Math.min(1,vn/(S*1.2)));if(vn>S*.3)d.face=die()}
+     if(vn>0){const ew=0.5+0.5*Math.max(0,1-el/3.5);d.vx-=(1+ew)*vn*nx;d.vy-=(1+ew)*vn*ny;d.w+=(rand()-.5)*14;chin(Math.min(1,vn/(S*1.2)));if(vn>S*.3)d.face=die()}
      d.x=CX+nx*(R-rc);d.y=CY+ny*(R-rc);
     }
     if(d.flew){const m=D*.7;if(d.x<m||d.x>S-m){d.vx*=-.4;d.x=Math.max(m,Math.min(S-m,d.x))}if(d.y<m||d.y>SH-m){d.vy*=-.4;d.y=Math.max(m,Math.min(SH-m,d.y))}}
@@ -257,7 +257,7 @@ async function throwDice(finals,starts,outs){
    /* 賽どうしの衝突(床に近いときだけ) */
    for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const a=dice[i],b=dice[j];if(a.z>D*1.8||b.z>D*1.8)continue;const dx=b.x-a.x,dy=b.y-a.y,dd=Math.hypot(dx,dy);if(dd>0&&dd<rc*2){const nx=dx/dd,ny=dy/dd,ov=(rc*2-dd)/2;
     if(!a.settled){a.x-=nx*ov;a.y-=ny*ov}if(!b.settled){b.x+=nx*ov;b.y+=ny*ov}
-    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const hard=-rv>S*.2,im=-rv*1.0+(hard?S*.45:0);if(!a.settled){a.vx-=im*nx;a.vy-=im*ny;if(hard){a.vz+=S*(.5+rand()*1.1);a.w+=(rand()-.5)*40;a.face=die()}}if(!b.settled){b.vx+=im*nx;b.vy+=im*ny;if(hard){b.vz+=S*(.5+rand()*1.1);b.w+=(rand()-.5)*40;b.face=die()}}clack(Math.min(1,-rv/S*1.4+.4));if(-rv>S*.8)chin(.7)}}}
+    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const k=Math.max(0,1-el/3),e=0.45+0.65*k,im=-rv*0.5*(1+e),hop=Math.min(1,-rv/(S*1.5))*S*1.1*k,spn=Math.min(1,-rv/(S*1.5))*45*k;if(!a.settled){a.vx-=im*nx;a.vy-=im*ny;a.vz+=hop*(.5+rand()*.8);a.w+=(rand()-.5)*spn;if(hop>S*.15)a.face=die()}if(!b.settled){b.vx+=im*nx;b.vy+=im*ny;b.vz+=hop*(.5+rand()*.8);b.w+=(rand()-.5)*spn;if(hop>S*.15)b.face=die()}clack(Math.min(1,-rv/S*1.4+.3));if(-rv>S*.8)chin(.7)}}}
    /* リーチ: 2個が止まって同じ目、残り1個がまだ動いている */
    const stl=dice.filter(d=>d.settled),mv=dice.filter(d=>!d.settled);
    if(!reach&&stl.length===2&&mv.length===1&&!mv[0].out&&stl[0].final===stl[1].final){reach=true;slow=.38;$('app').classList.add('reach');heartbeat(true,480);vib([30,60,30])}
