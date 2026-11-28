@@ -143,5 +143,6 @@ $('bGo').addEventListener('click',go);
 let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});wake();
 </script>
+<script src="../terms.js"></script>
 </body>
 </html>

@@ -246,5 +246,6 @@ let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}c
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});wake();
 blankFlaps(4);
 </script>
+<script src="../terms.js"></script>
 </body>
 </html>
