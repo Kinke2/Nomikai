@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>瓶回し</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;font-family:'Zen Kaku Gothic New',sans-serif;color:#f4ead8;background:#2a1a10}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none;
+ background:
+  radial-gradient(70% 55% at 50% 50%,rgba(255,214,150,.22),transparent 70%),
+  repeating-linear-gradient(92deg,rgba(0,0,0,.0) 0 22px,rgba(0,0,0,.07) 23px 24px,rgba(0,0,0,0) 25px 57px,rgba(255,255,255,.035) 58px 60px),
+  repeating-linear-gradient(90deg,#6b4126 0 140px,#62391f 141px 142px,#70452a 143px 290px,#5c351c 291px 292px);}
+#app::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(85% 70% at 50% 50%,transparent 45%,rgba(10,5,2,.72))}
+/* 光の帯 */
+#beam{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;z-index:1}
+#beam i{position:absolute;left:-36px;bottom:0;width:72px;height:150vmax;transform-origin:50% 100%;
+ background:linear-gradient(to top,rgba(255,236,170,.0),rgba(255,236,170,.30) 18%,rgba(255,236,170,.12));clip-path:polygon(42% 100%,58% 100%,100% 0,0 0);filter:blur(2px)}
+#beam.on{opacity:1;transition:opacity .25s}
+#beam.grow i{animation:grow .45s cubic-bezier(.2,.8,.3,1)}
+@keyframes grow{from{transform:scaleY(.05)}to{transform:scaleY(1)}}
+.edge{position:absolute;z-index:3;pointer-events:none;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;opacity:0;
+ background:radial-gradient(circle,rgba(255,240,190,.95) 0 10%,rgba(255,200,90,.55) 28%,transparent 66%)}
+.edge.on{opacity:1;animation:pulse 1s ease-in-out infinite alternate}
+.edge.base{background:radial-gradient(circle,rgba(160,200,255,.7) 0 8%,rgba(110,150,230,.35) 26%,transparent 62%)}
+@keyframes pulse{from{transform:scale(.85)}to{transform:scale(1.15)}}
+/* 瓶 */
+#bottleWrap{position:absolute;left:50%;top:50%;width:0;height:0;z-index:2}
+#bottle{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;cursor:grab}
+#bottle svg{display:block;overflow:visible;filter:drop-shadow(10px 14px 8px rgba(0,0,0,.55))}
+#bottleWrap.dim{opacity:.28;transition:opacity .35s}
+#shadowSpot{position:absolute;left:50%;top:50%;width:62vmin;height:62vmin;margin:-31vmin 0 0 -31vmin;border-radius:50%;background:radial-gradient(circle,rgba(0,0,0,.28),transparent 64%);z-index:1;pointer-events:none}
+/* お題札 */
+#card{position:absolute;left:50%;top:50%;width:min(76vmin,330px);z-index:6;pointer-events:none;opacity:0}
+#card .in{background:#f7efdd;color:#2a1a10;border-radius:6px;padding:20px 18px 18px;text-align:center;
+ box-shadow:0 18px 40px rgba(0,0,0,.55),inset 0 0 0 2px #2a1a10,inset 0 0 0 6px #f7efdd,inset 0 0 0 7px #b0332a;
+ background-image:radial-gradient(rgba(120,80,30,.08) 1px,transparent 1.4px);background-size:7px 7px}
+#card .k{font-size:11px;letter-spacing:.32em;font-weight:900;color:#b0332a}
+#card .t{font-family:'Dela Gothic One';font-size:clamp(24px,8vmin,34px);line-height:1.25;margin:10px 0 8px;letter-spacing:.04em}
+#card .s{font-size:13.5px;font-weight:700;line-height:1.65;color:#4a3524}
+#card .x2{display:inline-block;margin-top:8px;font-family:'Dela Gothic One';color:#fff;background:#b0332a;padding:2px 10px;border-radius:3px;font-size:15px}
+#card.show{opacity:1;animation:cardin .5s cubic-bezier(.2,1.2,.35,1)}
+@keyframes cardin{from{opacity:0;scale:.4}to{opacity:1;scale:1}}
+/* 隅のUI(上下どちらからでも読めるよう対角に同じ情報) */
+.corner{position:absolute;z-index:8;font-size:12px;font-weight:900;letter-spacing:.08em;color:rgba(244,234,216,.75);display:flex;gap:8px;align-items:center}
+.corner.tl{left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top))}
+.corner.br{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));transform:rotate(180deg)}
+.corner .ttl{font-family:'Dela Gothic One';font-size:18px;color:#f4ead8;letter-spacing:.12em}
+.tog{font:inherit;font-size:12px;font-weight:900;color:#f4ead8;background:rgba(30,16,8,.6);border:1px solid rgba(244,234,216,.3);border-radius:999px;padding:6px 11px;cursor:pointer}
+#hint{position:absolute;left:0;right:0;bottom:22%;text-align:center;z-index:5;font-weight:900;font-size:14px;letter-spacing:.14em;color:rgba(244,234,216,.85);pointer-events:none;transition:opacity .3s}
+#hint.off{opacity:0}
+#hint2{position:absolute;left:0;right:0;top:22%;text-align:center;z-index:5;font-weight:900;font-size:14px;letter-spacing:.14em;color:rgba(244,234,216,.85);pointer-events:none;transform:rotate(180deg);transition:opacity .3s}
+#hint2.off{opacity:0}
+.shake{animation:shake .35s}
+@keyframes shake{20%{transform:translate(-5px,3px)}40%{transform:translate(4px,-3px)}60%{transform:translate(-3px,2px)}80%{transform:translate(2px,-1px)}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="shadowSpot"></div>
+ <div id="beam"><i></i></div>
+ <div class="edge" id="eTip"></div>
+ <div class="edge base" id="eBase"></div>
+ <div id="bottleWrap"><div id="bottle"></div></div>
+ <div id="card"><div class="in"><div class="k" id="cK">お題</div><div class="t" id="cT"></div><div class="s" id="cS"></div><div id="cX"></div></div></div>
+ <div class="corner tl"><span class="ttl">瓶回し</span><button class="tog" id="tog" type="button">お題あり</button></div>
+ <div class="corner br"><span class="ttl">瓶回し</span><button class="tog" id="tog2" type="button">お題あり</button></div>
+ <div id="hint">瓶をはじいて回す</div>
+ <div id="hint2">瓶をはじいて回す</div>
+</div>
+<script>
+/* ===== 乱数(暗号論的乱数で一様) ===== */
+function rand(){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}
+function rint(a,b){return a+Math.floor(rand()*(b-a+1))}
+const FAST=location.search.indexOf('fast')>=0;
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,FAST?ms/6:ms));
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+/* ===== 音 ===== */
+let AC,rattle=null;
+function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type,v,delay,f2){const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime+(delay||0);o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}
+function noiseBuf(sec){const a=ac(),n=a.sampleRate*sec,b=a.createBuffer(1,n,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=Math.random()*2-1;return b}
+function noise(d,v,fq,type,delay){const a=ac(),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime+(delay||0);s.buffer=noiseBuf(d);f.type=type||'bandpass';f.frequency.value=fq||1000;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f).connect(g).connect(a.destination);s.start(t)}
+/* 木の卓の上をガラス瓶が転がる音: 帯域ノイズ+回転ごとの小さな当たり */
+function rattleStart(){const a=ac(),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=noiseBuf(2);s.loop=true;f.type='bandpass';f.frequency.value=380;f.Q.value=1.4;g.gain.value=0;s.connect(f).connect(g).connect(a.destination);s.start();rattle={s,f,g}}
+function rattleSet(w){if(!rattle)return;const t=ac().currentTime;rattle.g.gain.setTargetAtTime(Math.min(.32,w*.05),t,.03);rattle.f.frequency.setTargetAtTime(260+w*55,t,.05)}
+function rattleStop(){if(!rattle)return;const r=rattle;rattle=null;r.g.gain.setTargetAtTime(0,ac().currentTime,.04);setTimeout(()=>{try{r.s.stop()}catch(e){}},300)}
+const knock=v=>{tone(190,.07,'triangle',v||.12,0,120);noise(.05,(v||.12)*1.4,900)};
+const clink=()=>{tone(2600,.25,'sine',.05);tone(3900,.18,'sine',.03,.01)};
+const settle=()=>{knock(.22);setTimeout(()=>knock(.1),110);setTimeout(()=>knock(.05),190)};
+const shine=()=>{noise(.5,.12,5000,'highpass');tone(880,.35,'triangle',.06,.05);tone(1320,.5,'triangle',.05,.14)};
+const stamp=()=>{tone(90,.18,'sine',.5,0,50);noise(.08,.3,1500)};
+
+/* ===== 瓶(SVG) 首が上向き=角度0、時計回りが正 ===== */
+let L=0;
+function buildBottle(){
+ L=Math.min(innerWidth,innerHeight)*0.64;
+ const w=L*0.26, h=L, x0=-w/2, y0=-h*0.56; /* 回転中心は胴の重心寄り */
+ const neckW=w*0.34, shoulder=h*0.40, neckTop=h*0.06;
+ const p=`M ${-neckW/2} ${y0+neckTop} L ${-neckW/2} ${y0+shoulder*0.62} C ${-neckW/2} ${y0+shoulder*0.86} ${x0} ${y0+shoulder*0.9} ${x0} ${y0+shoulder+h*0.08}
+  L ${x0} ${y0+h-w*0.12} Q ${x0} ${y0+h} ${x0+w*0.14} ${y0+h} L ${-x0-w*0.14} ${y0+h} Q ${-x0} ${y0+h} ${-x0} ${y0+h-w*0.12}
+  L ${-x0} ${y0+shoulder+h*0.08} C ${-x0} ${y0+shoulder*0.9} ${neckW/2} ${y0+shoulder*0.86} ${neckW/2} ${y0+shoulder*0.62} L ${neckW/2} ${y0+neckTop} Z`;
+ const lblY=y0+h*0.56, lblH=h*0.24;
+ $('bottle').innerHTML=`<svg width="1" height="1" style="position:absolute;left:0;top:0"><g>
+ <defs>
+  <linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#2b1204"/><stop offset=".18" stop-color="#6a3410"/><stop offset=".34" stop-color="#9a5418"/><stop offset=".42" stop-color="#d79a4a"/><stop offset=".5" stop-color="#8a4612"/><stop offset=".85" stop-color="#4a2207"/><stop offset="1" stop-color="#1d0b02"/></linearGradient>
+  <linearGradient id="lbl" x1="0" x2="1"><stop offset="0" stop-color="#8f1d16"/><stop offset=".4" stop-color="#d33a2c"/><stop offset=".55" stop-color="#e65a47"/><stop offset="1" stop-color="#6e1410"/></linearGradient>
+  <linearGradient id="cap" x1="0" x2="1"><stop offset="0" stop-color="#7a6a3a"/><stop offset=".45" stop-color="#f1df9a"/><stop offset="1" stop-color="#6a5a2c"/></linearGradient>
+ </defs>
+ <path d="${p}" fill="url(#glass)" stroke="#1a0a02" stroke-width="${L*0.006}"/>
+ <rect x="${x0}" y="${lblY}" width="${w}" height="${lblH}" fill="url(#lbl)"/>
+ <rect x="${x0}" y="${lblY+lblH*0.08}" width="${w}" height="${lblH*0.05}" fill="#f2d48a" opacity=".85"/>
+ <rect x="${x0}" y="${lblY+lblH*0.87}" width="${w}" height="${lblH*0.05}" fill="#f2d48a" opacity=".85"/>
+ <circle cx="0" cy="${lblY+lblH*0.48}" r="${w*0.24}" fill="none" stroke="#f7e6b8" stroke-width="${L*0.006}"/>
+ <path d="M ${-w*0.11} ${lblY+lblH*0.52} L 0 ${lblY+lblH*0.36} L ${w*0.11} ${lblY+lblH*0.52}" fill="none" stroke="#f7e6b8" stroke-width="${L*0.008}" stroke-linejoin="round"/>
+ <rect x="${-neckW*0.62}" y="${y0}" width="${neckW*1.24}" height="${neckTop*1.05}" rx="${neckW*0.12}" fill="url(#cap)" stroke="#3a2e10" stroke-width="${L*0.004}"/>
+ <path d="M ${-w*0.18} ${y0+shoulder+h*0.1} L ${-w*0.18} ${y0+h*0.93}" stroke="#ffe7c0" stroke-opacity=".35" stroke-width="${w*0.07}" stroke-linecap="round"/>
+ <path d="M ${-neckW*0.18} ${y0+neckTop*1.4} L ${-neckW*0.18} ${y0+shoulder*0.7}" stroke="#ffe7c0" stroke-opacity=".3" stroke-width="${neckW*0.16}" stroke-linecap="round"/>
+ </g></svg>`;
+ setAngle(angle);
+}
+let angle=rand()*360;
+function setAngle(a){$('bottle').style.transform=`rotate(${a}deg)`}
+
+/* ===== お題札(重み付き) ===== */
+const CARDS=[
+ {w:24,t:'ひとくち',s:'指された人が飲む'},
+ {w:12,t:'底と乾杯',s:'指された人と、瓶の底が向いた人が乾杯して飲む',base:1},
+ {w:10,t:'両隣',s:'指された人の両隣が飲む。本人はセーフ'},
+ {w:10,t:'指名',s:'指された人が1人を選ぶ。選ばれた人が飲む'},
+ {w:9,t:'質問',s:'底の人が、指された人に1つ質問する。答えなければ飲む',base:1},
+ {w:8,t:'セーフ',s:'何もなし。次へ'},
+ {w:8,t:'もう一回',s:'指された人が回す。次に指された人は2倍',again:1},
+ {w:6,t:'三口',s:'指された人が三口'},
+ {w:5,t:'全員乾杯',s:'全員で乾杯して飲む'},
+ {w:3,t:'王様',s:'次に瓶を回すまで、指された人の言うことは絶対(常識の範囲で)'}
+];
+function pickCard(prev){let c;do{let r=rand()*CARDS.reduce((s,c)=>s+c.w,0);c=CARDS.find(x=>(r-=x.w)<0)||CARDS[0]}while(c===prev);return c}
+
+/* ===== 操作: 指で掴んで回す/はじく。止まる角度は指の勢いと無関係に一様乱数 ===== */
+let state='idle',drag=null,mode=1,lastCard=null,doubleNext=false;
+function center(){return{x:innerWidth/2,y:innerHeight/2}}
+function angOf(x,y){const c=center();return Math.atan2(x-c.x,-(y-c.y))*180/Math.PI}
+const app=$('app');
+app.addEventListener('pointerdown',e=>{
+ if(e.target.closest('.tog'))return;
+ ac();
+ if(state==='result'){clearResult();}
+ if(state!=='idle')return;
+ drag={a0:angOf(e.clientX,e.clientY),b0:angle,last:angOf(e.clientX,e.clientY),t:performance.now(),v:0,moved:0};
+ app.setPointerCapture&&app.setPointerCapture(e.pointerId);
+});
+app.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ const a=angOf(e.clientX,e.clientY);let d=a-drag.last;if(d>180)d-=360;if(d<-180)d+=360;
+ const now=performance.now(),dt=Math.max(1,now-drag.t);
+ drag.v=drag.v*0.6+(d/dt)*0.4;drag.last=a;drag.t=now;drag.moved+=Math.abs(d);
+ angle+=d;setAngle(angle);
+ if(Math.abs(d)>2)knock(.03);
+});
+app.addEventListener('pointerup',()=>{
+ if(!drag)return;const d=drag;drag=null;
+ const dir=Math.abs(d.v)>0.05?Math.sign(d.v):(rand()<.5?-1:1); /* 弱いタップは向きもランダム */
+ spin(dir);
+});
+
+async function spin(dir){
+ state='spin';$('hint').classList.add('off');$('hint2').classList.add('off');
+ const start=angle;
+ const turns=rint(4,8);
+ const finalAbs=rand()*360;                     /* 止まる向き: 0〜360°の一様乱数 */
+ let delta=((finalAbs-start)%360+360)%360;     /* 現在角から目標角まで(正方向) */
+ if(dir<0)delta=delta-360;                      /* 逆回りなら負方向 */
+ const total=dir*turns*360+delta;
+ const T=(FAST?900:4200+turns*420+rand()*900);
+ const k=2+rand()*1.3;                          /* 減速カーブ(終盤のねばり) 角度の分布には影響しない */
+ rattleStart();
+ const t0=performance.now();let lastRev=Math.floor(start/180);
+ await new Promise(res=>{
+  (function f(now){
+   const p=Math.min(1,(now-t0)/T),e=1-Math.pow(1-p,k);
+   angle=start+total*e;setAngle(angle);
+   const w=Math.abs(total)*k*Math.pow(1-p,k-1)/T*1000/360; /* 回転/秒 */
+   rattleSet(w);
+   const rev=Math.floor(angle/180);if(rev!==lastRev){lastRev=rev;knock(Math.min(.14,.03+w*.02))}
+   if(p<1)requestAnimationFrame(f);else res();
+  })(t0);
+ });
+ rattleStop();settle();vib(30);
+ /* 最後にわずかに揺り戻す(角度は変えない) */
+ const b=$('bottle');b.animate([{transform:`rotate(${angle}deg) scale(1)`},{transform:`rotate(${angle}deg) scale(1.025,0.985)`},{transform:`rotate(${angle}deg) scale(1)`}],{duration:280});
+ await sleep(650);
+ showPointer();
+ state='result';
+ if(mode){await sleep(900);if(state==='result')showCard()}
+ else{$('hint').textContent='もう一度はじく';$('hint2').textContent='もう一度はじく'}
+}
+
+/* 首の向きの延長線が画面端と交わる位置 */
+function edgePoint(deg){
+ const c=center(),r=deg*Math.PI/180,dx=Math.sin(r),dy=-Math.cos(r);
+ const tx=dx>0?(innerWidth-c.x)/dx:dx<0?-c.x/dx:1e9,ty=dy>0?(innerHeight-c.y)/dy:dy<0?-c.y/dy:1e9;
+ const t=Math.min(tx,ty)-26;return{x:c.x+dx*t,y:c.y+dy*t}
+}
+function showPointer(){
+ const a=((angle%360)+360)%360;
+ const bm=$('beam');bm.style.transform=`rotate(${a}deg)`;bm.classList.remove('grow');void bm.offsetWidth;bm.classList.add('on','grow');
+ const p=edgePoint(a),q=edgePoint(a+180);
+ Object.assign($('eTip').style,{left:p.x+'px',top:p.y+'px'});$('eTip').classList.add('on');
+ if(mode){Object.assign($('eBase').style,{left:q.x+'px',top:q.y+'px'})}
+ shine();clink();vib([20,40,60]);
+}
+function showCard(){
+ const c=pickCard(lastCard);lastCard=c;
+ const a=((angle%360)+360)%360;
+ $('cT').textContent=c.t;$('cS').textContent=c.s;
+ $('cX').innerHTML=doubleNext&&c.t!=='セーフ'&&c.t!=='もう一回'?'<span class="x2">2倍</span>':'';
+ doubleNext=!!c.again;
+ if(c.base)$('eBase').classList.add('on');
+ $('bottleWrap').classList.add('dim');
+ /* 札は指された人の側から読める向きに置く */
+ const card=$('card');card.classList.remove('show');void card.offsetWidth;
+ card.style.transform=`translate(-50%,-50%) rotate(${a+180}deg)`;
+ card.classList.add('show');stamp();vib(40);
+ app.classList.remove('shake');void app.offsetWidth;app.classList.add('shake');
+}
+function clearResult(){
+ state='idle';$('card').classList.remove('show');$('beam').classList.remove('on');
+ $('eTip').classList.remove('on');$('eBase').classList.remove('on');$('bottleWrap').classList.remove('dim');
+}
+function setMode(){mode=1-mode;const t=mode?'お題あり':'指すだけ';$('tog').textContent=t;$('tog2').textContent=t;if(state==='result')clearResult()}
+$('tog').addEventListener('click',setMode);$('tog2').addEventListener('click',setMode);
+addEventListener('resize',buildBottle);
+let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});wake();
+buildBottle();
+</script>
+</body>
+</html>

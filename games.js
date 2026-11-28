@@ -103,6 +103,86 @@ window.GAMES = [
     emoji: '🗳️',
     accent: '#4FC3D9',
     file: 'games/itsuwari-tasuuketsu.html'
+  },
+  {
+    id: 'kanpai-gacha',
+    title: '乾杯ガチャ',
+    tagline: 'ハンドルを回してカプセルを開ける。色が変わるほどレア。景品は飲み方の指示。',
+    emoji: '🎰',
+    accent: '#E5484D',
+    file: 'games/kanpai-gacha.html'
+  },
+  {
+    id: 'seno-kaburi',
+    title: 'せーのかぶり',
+    tagline: 'お題に「せーの」で同時に答える。かぶったら飲む。たまに逆。',
+    emoji: '🗣️',
+    accent: '#4FA3E0',
+    file: 'games/seno-kaburi.html'
+  },
+  {
+    id: 'yubi-count',
+    title: '指ルーレット',
+    tagline: 'スタート役と向きを決め、指の合計の数だけ数えて指さし。最後に当たった人が飲む。',
+    emoji: '☝️',
+    accent: '#59C28A',
+    file: 'games/yubi-count.html'
+  },
+  {
+    id: 'shimei-tehai',
+    title: '指名手配',
+    tagline: '「この中で一番○○な人」を全員で同時に指さす。一番指された人が飲む。',
+    emoji: '🕵️',
+    accent: '#B3261E',
+    file: 'games/shimei-tehai.html'
+  },
+  {
+    id: 'kinku-time',
+    title: '禁句タイム',
+    tagline: '卓に置きっぱなし。禁句を言ったら飲む。画面が勝手に入れ替えや縛りを宣告。',
+    emoji: '🚫',
+    accent: '#E8E4DA',
+    file: 'games/kinku-time.html'
+  },
+  {
+    id: 'shirei-slot',
+    title: '指令スロット',
+    tagline: '4本のリールで「だれが・だれと・どうやって・どれだけ」の指令書が完成。',
+    emoji: '📜',
+    accent: '#B8261A',
+    file: 'games/shirei-slot.html'
+  },
+  {
+    id: 'vs-janken',
+    title: '画面とじゃんけん',
+    tagline: '全員が画面とじゃんけん。賭け方は毎回くじ引き。',
+    emoji: '✌️',
+    accent: '#FFD36B',
+    file: 'games/vs-janken.html'
+  },
+  {
+    id: 'dotchi-ha',
+    title: 'どっち派',
+    tagline: '二択で多数派・少数派を決める。上はグー、下はパー。',
+    emoji: '⚖️',
+    accent: '#C8341F',
+    file: 'games/dotchi-ha.html'
+  },
+  {
+    id: 'bin-mawashi',
+    title: '瓶回し',
+    tagline: '画面の瓶を指ではじく。止まった先の人にお題札。向きは暗号論的乱数で一様。',
+    emoji: '🍾',
+    accent: '#D79A4A',
+    file: 'games/bin-mawashi.html'
+  },
+  {
+    id: 'near-pin',
+    title: 'ニアピン',
+    tagline: '数字のお題に「せーの」で答える。答えに一番遠い人などが飲む。',
+    emoji: '🎯',
+    accent: '#F2C94C',
+    file: 'games/near-pin.html'
   }
 
   // 新しいゲームはこの下に追加していく

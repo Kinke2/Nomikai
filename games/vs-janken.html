@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>画面とじゃんけん</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;user-select:none;font-family:'Zen Kaku Gothic New',sans-serif}
+#app{--bg:#0f3d36;--ink:#f6ecd6;--hot:#e8452c;position:relative;height:100%;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+ padding:18px 16px;padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom));transition:background .25s}
+#app::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+ background:repeating-radial-gradient(circle at 50% 120%,rgba(255,255,255,.035) 0 22px,transparent 22px 44px)}
+.top{width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center;font-weight:900;letter-spacing:.15em;font-size:13px;opacity:.8;position:relative}
+.rule{position:relative;width:min(100%,460px);perspective:800px;min-height:96px}
+.card{background:var(--ink);color:#1d1a14;border-radius:8px;padding:14px 16px;text-align:center;transform-origin:50% 0;box-shadow:0 8px 0 rgba(0,0,0,.25)}
+.card h2{margin:0;font-family:'Dela Gothic One';font-weight:400;font-size:clamp(24px,7vw,32px);letter-spacing:.05em}
+.card p{margin:6px 0 0;font-weight:700;font-size:14px;line-height:1.5}
+.card.flip{animation:flip .55s cubic-bezier(.2,1.4,.4,1)}
+@keyframes flip{from{transform:rotateX(-95deg);opacity:0}}
+.stage{position:relative;flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:220px}
+.call{position:absolute;font-family:'Dela Gothic One';font-size:clamp(56px,20vw,110px);letter-spacing:.02em;line-height:1;text-align:center;white-space:nowrap}
+.call.pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(2.2);opacity:0}}
+.hand{width:min(62vw,260px);height:min(62vw,260px);position:absolute;opacity:0}
+.hand.show{opacity:1;animation:slam .32s cubic-bezier(.2,1.8,.4,1)}
+@keyframes slam{from{transform:scale(2.6) rotate(-18deg);opacity:0}}
+.hand svg{width:100%;height:100%;overflow:visible}
+.ring{position:absolute;width:40vmin;height:40vmin;border:6px solid var(--ink);border-radius:50%;opacity:0;pointer-events:none}
+.ring.go{animation:ring .6s ease-out}
+@keyframes ring{from{opacity:.8;transform:scale(.5)}to{opacity:0;transform:scale(2.4)}}
+.res{width:min(100%,460px);min-height:84px;text-align:center;font-weight:900;font-size:clamp(17px,5vw,22px);line-height:1.5}
+.res .big{display:block;font-family:'Dela Gothic One';font-weight:400;font-size:clamp(26px,8vw,36px);color:#ffd36b;letter-spacing:.04em}
+.res .sub{display:block;font-size:13px;font-weight:700;opacity:.75}
+.btn{font-family:'Dela Gothic One';font-size:22px;letter-spacing:.2em;border:0;border-radius:999px;padding:16px 0;width:min(100%,460px);cursor:pointer;background:var(--ink);color:#1d1a14;box-shadow:0 6px 0 rgba(0,0,0,.35);position:relative}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.btn:disabled{opacity:.35}
+.bar{position:absolute;left:0;bottom:0;height:8px;background:var(--hot);width:0}
+.arrow{position:absolute;width:min(60vw,240px);height:min(60vw,240px);opacity:0}
+.arrow.show{opacity:1;animation:slam .25s cubic-bezier(.2,1.8,.4,1)}
+.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translate(-8px,4px)}50%{transform:translate(6px,-5px)}75%{transform:translate(-3px,2px)}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div class="top"><span>画面 と じゃんけん</span><span id="round">ROUND 0</span></div>
+ <div class="rule"><div class="card" id="card"><h2>全員 対 画面</h2><p>全員が画面とじゃんけんする。<br>何を賭けるかは毎回くじで決まる。</p></div></div>
+ <div class="stage" id="stage">
+  <div class="ring" id="ring"></div>
+  <div class="call" id="call"></div>
+  <div class="hand" id="hand"></div>
+  <div class="arrow" id="arrow"><svg viewBox="-100 -100 200 200"><path id="arrowPath" d="M0-88 L62-20 H24 V86 H-24 V-20 H-62Z" fill="#f6ecd6" stroke="#1d1a14" stroke-width="8" stroke-linejoin="round"/></svg></div>
+ </div>
+ <div class="res" id="res"></div>
+ <button class="btn" id="go" type="button">勝 負</button>
+</div>
+<script>
+/* ---- 手の絵(画面側の手) ---- */
+const S='fill="#f6ecd6" stroke="#1d1a14" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"';
+const HANDS={
+ g:`<svg viewBox="-100 -100 200 200"><rect x="-62" y="-50" width="124" height="112" rx="34" ${S}/><path d="M-30-50v34M2-50v34M34-50v34" ${S} fill="none"/><path d="M-62 4c22-6 52-8 70 4" ${S}/><rect x="-36" y="60" width="72" height="34" rx="8" ${S}/></svg>`,
+ c:`<svg viewBox="-100 -100 200 200"><g transform="rotate(-14 -18 0)"><rect x="-38" y="-96" width="34" height="104" rx="17" ${S}/></g><g transform="rotate(14 18 0)"><rect x="4" y="-96" width="34" height="104" rx="17" ${S}/></g><rect x="-58" y="-8" width="116" height="74" rx="30" ${S}/><path d="M-10 18h40M-10 40h40" ${S} fill="none"/><path d="M-58 22c18 2 30 10 34 24" ${S}/><rect x="-34" y="62" width="68" height="32" rx="8" ${S}/></svg>`,
+ p:`<svg viewBox="-100 -100 200 200"><g>${[[-48,-22],[-22,-8],[4,4],[30,16]].map((a,i)=>`<g transform="rotate(${a[1]} ${a[0]+12} 20)"><rect x="${a[0]}" y="${-92+(i===0?18:i===3?14:0)}" width="25" height="${100-(i===0?18:i===3?14:0)}" rx="12.5" ${S}/></g>`).join('')}<g transform="rotate(48 50 30)"><rect x="40" y="-30" width="26" height="78" rx="13" ${S}/></g></g><rect x="-58" y="-4" width="112" height="70" rx="30" ${S}/><rect x="-34" y="62" width="68" height="32" rx="8" ${S}/></svg>`
+};
+const NAME={g:'グー',c:'チョキ',p:'パー'};
+const BEATS={g:'c',c:'p',p:'g'}; // key が value に勝つ
+const LOSE_TO={g:'p',c:'g',p:'c'}; // key に勝つ手
+
+/* ---- ルール(出る確率は表示どおり) ---- */
+const RULES=[
+ {id:'normal',w:40,name:'通常',desc:'画面に<b>負けた人</b>が飲む'},
+ {id:'reverse',w:18,name:'負けるが勝ち',desc:'画面に<b>勝った人</b>が飲む'},
+ {id:'aiko',w:14,name:'あいこ地獄',desc:'画面と<b>あいこ</b>の人が飲む'},
+ {id:'atodashi',w:14,name:'後出しせよ',desc:'画面が先に出す。<b>勝つ手</b>を後出し。<br>遅い人・間違えた人が飲む'},
+ {id:'hoi',w:14,name:'あっち向いてホイ',desc:'画面の矢印と<b>同じ方を向いた人</b>が飲む'}
+];
+function drawRule(){let r=Math.random()*RULES.reduce((s,x)=>s+x.w,0);for(const x of RULES){if((r-=x.w)<0)return x}return RULES[0]}
+const rnd3=()=>'gcp'[Math.random()*3|0];
+
+/* ---- 音 ---- */
+let AC;function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type,v,delay,f2){const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime+(delay||0);o.type=type||'square';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d,v,fq){const a=ac(),n=a.sampleRate*d,b=a.createBuffer(1,n,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*Math.pow(1-i/n,2);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=fq||1500;g.gain.value=v||.3;s.connect(f).connect(g).connect(a.destination);s.start()}
+const taiko=(hi)=>{tone(hi?150:100,.3,'sine',.7,0,hi?70:45);noise(.08,.35,hi?2200:800)};
+const slap=()=>{tone(90,.45,'sine',.8,0,40);noise(.25,.6,2500)};
+const flipS=()=>{noise(.12,.25,3000);tone(700,.08,'triangle',.08,0,1200)};
+const buzz=()=>{tone(110,.5,'sawtooth',.18);tone(116,.5,'sawtooth',.14)};
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+const $=id=>document.getElementById(id),wait=ms=>new Promise(r=>setTimeout(r,ms));
+function say(t,hi){const c=$('call');c.textContent=t;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');taiko(hi);vib(25)}
+function ring(){const r=$('ring');r.classList.remove('go');void r.offsetWidth;r.classList.add('go')}
+function shake(){const a=$('app');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake')}
+function showHand(h){const e=$('hand');e.innerHTML=HANDS[h];e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
+function clear(){$('call').textContent='';$('hand').classList.remove('show');$('arrow').classList.remove('show');$('res').innerHTML='';$('app').style.background=''}
+
+let round=0,busy=false;
+async function go(){
+ if(busy)return;busy=true;ac();$('go').disabled=true;clear();round++;$('round').textContent='ROUND '+round;
+ /* くじ: ルール札が何枚かめくれてから止まる */
+ const final=drawRule(),card=$('card');
+ for(let i=0;i<6;i++){const r=i<5?RULES[Math.random()*RULES.length|0]:final;card.innerHTML=`<h2>${r.name}</h2><p>${r.desc}</p>`;card.classList.remove('flip');void card.offsetWidth;card.classList.add('flip');flipS();await wait(i<5?110+i*40:0)}
+ taiko(true);await wait(1700);
+ if(final.id==='hoi')await hoi();else await janken(final);
+ busy=false;$('go').disabled=false;$('go').textContent='次の勝負';
+}
+async function janken(rule){
+ const h=rnd3();
+ say('最初は',false);await wait(520);say('グー',true);await wait(700);
+ say('じゃん',false);await wait(480);say('けん',false);await wait(480);
+ $('call').textContent='';showHand(h);slap();ring();shake();vib([80,30,40]);
+ if(rule.id==='atodashi'){
+  $('res').innerHTML=`<span class="big">${NAME[LOSE_TO[h]]}を出せ!</span>`;
+  const bar=document.createElement('div');bar.className='bar';$('app').appendChild(bar);
+  bar.animate([{width:'100%'},{width:'0%'}],{duration:1400,fill:'forwards'});
+  for(let i=0;i<4;i++){tone(1400,.04,'square',.06);await wait(350)}
+  bar.remove();buzz();$('app').style.background='#5a1a14';shake();vib(200);
+  $('res').innerHTML=`<span class="big">そこまで</span>${NAME[h]}に勝てるのは <b>${NAME[LOSE_TO[h]]}</b>。<span class="sub">出遅れた人・間違えた人・つられた人が飲む</span>`;
+  return}
+ await wait(900);
+ let drink;if(rule.id==='normal')drink=LOSE_TO[h];else if(rule.id==='reverse')drink=BEATS[h];else drink=h;
+ $('app').style.background='#5a1a14';buzz();vib(160);
+ $('res').innerHTML=`<span class="big">${NAME[drink]}の人、飲む</span>画面は${NAME[h]}。<span class="sub">${rule.name}: ${rule.desc.replace(/<[^>]+>/g,'')}</span>`;
+}
+async function hoi(){
+ const dirs=[['上',0],['右',90],['下',180],['左',270]],d=dirs[Math.random()*4|0];
+ say('あっち',false);await wait(480);say('むいて',false);await wait(560);
+ $('call').textContent='';const a=$('arrow');a.querySelector('svg').style.transform=`rotate(${d[1]}deg)`;a.classList.remove('show');void a.offsetWidth;a.classList.add('show');slap();ring();shake();vib([80,30,40]);
+ await wait(800);$('app').style.background='#5a1a14';buzz();
+ $('res').innerHTML=`<span class="big">${d[0]}を向いた人、飲む</span><span class="sub">左右は画面を見ている側から見た向き</span>`;
+}
+$('go').addEventListener('click',go);
+let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});wake();
+</script>
+</body>
+</html>

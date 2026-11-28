@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>せーのかぶり</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{--bg-base:#0F1012;--bg-surface:#191B20;--line:#31353D;--text:#F2F1ED;--text-muted:#8B8E97;--accent:#4FA3E0;}
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg-base);color:var(--text);font-family:'Zen Kaku Gothic New',sans-serif;min-height:100vh;display:flex;justify-content:center;-webkit-tap-highlight-color:transparent;overflow:hidden;transition:background .5s;}
+  body.rev{background:#1c1408;}
+  #app{width:100%;max-width:460px;min-height:100vh;display:flex;flex-direction:column;position:relative;padding:24px 20px 120px;}
+  .btn-mute{position:absolute;top:22px;right:20px;z-index:5;background:var(--bg-surface);border:1px solid var(--line);color:var(--text-muted);font-size:11px;font-weight:700;padding:6px 12px;border-radius:999px;font-family:inherit;cursor:pointer;}
+  .eyebrow{color:var(--text-muted);font-size:12px;letter-spacing:.04em;margin-bottom:6px;}
+  .title{font-size:22px;font-weight:900;}
+  .screen{display:none;flex-direction:column;flex:1;animation:fadeIn .3s ease;}
+  .screen.active{display:flex;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .rule{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;font-size:15px;line-height:1.9;color:#D5D4CF;}
+  .rule b{color:var(--text);}
+  .rule .big{font-size:28px;font-weight:900;color:var(--text);line-height:1.5;}
+
+  .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;text-align:center;}
+  .lbl{color:var(--text-muted);font-size:12.5px;letter-spacing:.14em;}
+  .reel{width:100%;height:132px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;position:relative;background:linear-gradient(var(--bg-surface),var(--bg-base) 50%,var(--bg-surface));}
+  .reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:38px;z-index:2;pointer-events:none;}
+  .reel::before{top:0;background:linear-gradient(var(--bg-base),transparent);}
+  .reel::after{bottom:0;background:linear-gradient(transparent,var(--bg-base));}
+  .reelin{position:absolute;left:0;right:0;top:0;will-change:transform;}
+  .reelin div{height:132px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;line-height:1.35;padding:0 14px;}
+  .reel.land .reelin div:last-child{animation:land .5s cubic-bezier(.2,1.8,.4,1);}
+  @keyframes land{from{transform:scale(1.25);}to{transform:scale(1);}}
+  .stamp{min-height:96px;display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .stamp .m{font-size:30px;font-weight:900;letter-spacing:.04em;}
+  .stamp .s{font-size:13.5px;color:var(--text-muted);line-height:1.7;}
+  .stamp.in .m{animation:stampIn .32s cubic-bezier(.2,1.7,.4,1) both;}
+  .stamp.in.rev .m{color:#F2A33A;animation:flip .7s cubic-bezier(.3,1.4,.4,1) both;}
+  @keyframes stampIn{from{transform:scale(2.2) rotate(-4deg);opacity:0;}to{transform:none;opacity:1;}}
+  @keyframes flip{0%{transform:rotateX(90deg) scale(1.6);opacity:0;}60%{transform:rotateX(-12deg);opacity:1;}100%{transform:none;opacity:1;}}
+
+  /* カウント */
+  .count{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(15,16,18,.94);}
+  .count.on{display:flex;}
+  .count .n{font-size:190px;font-weight:900;line-height:1;animation:cnt .55s cubic-bezier(.2,1.5,.4,1) both;}
+  .count .n.go{font-size:92px;color:#fff;letter-spacing:.06em;animation:goIn .3s cubic-bezier(.2,1.7,.4,1) both;}
+  @keyframes cnt{from{transform:scale(1.9);opacity:0;}to{transform:scale(1);opacity:1;}}
+  @keyframes goIn{from{transform:scale(2.6);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .count.go{background:#4FA3E0;animation:goShake .45s ease-out;}
+  .count.go.rev{background:#F2A33A;}
+  @keyframes goShake{0%,100%{transform:translate(0);}20%{transform:translate(-8px,5px);}40%{transform:translate(7px,-5px);}60%{transform:translate(-4px,-4px);}}
+  .count .ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;border:6px solid #fff;opacity:0;}
+  .count.go .ring{animation:ring .7s ease-out;}
+  @keyframes ring{0%{transform:scale(1);opacity:.9;}100%{transform:scale(34);opacity:0;}}
+
+  .bottombar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:460px;z-index:10;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg-base) 62%,transparent);}
+  body.rev .bottombar{background:linear-gradient(to top,#1c1408 62%,transparent);}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .btn-primary{width:100%;background:var(--text);color:#0F1012;border-radius:14px;padding:16px;font-size:15.5px;font-weight:900;}
+  .btn-primary:disabled{opacity:.35;}
+  .row{display:flex;gap:10px;}
+  .btn-sub{flex:0 0 34%;background:var(--bg-surface);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:14.5px;font-weight:700;}
+  .row .btn-primary{flex:1;}
+</style>
+</head>
+<body>
+<div id="app">
+  <button class="btn-mute" id="muteBtn" type="button">音 ON</button>
+
+  <div class="screen active" id="s-rule">
+    <div class="eyebrow">SAY IT TOGETHER</div>
+    <div class="title">せーのかぶり</div>
+    <div class="rule">
+      <div class="big">考えるな。<br>同時に言え。</div>
+      <div>画面にお題が出る。<br>
+      <b>3、2、1、「せーの!」</b>で、全員が同時に答えを声に出す。<br>
+      <b>誰かと同じ答えを言った人は飲む。</b><br>
+      たまに<b>「逆」</b>が出る。その時は、<b>誰ともかぶらなかった人が飲む。</b><br>
+      答えは1つだけ。言い直しなし。</div>
+    </div>
+  </div>
+
+  <div class="screen" id="s-game">
+    <div class="stage">
+      <div class="lbl" id="lbl">お題</div>
+      <div class="reel" id="reel"><div class="reelin" id="reelin"></div></div>
+      <div class="stamp" id="stamp"><div class="m"></div><div class="s"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="count" id="count"><div class="ring"></div><div class="n" id="cn"></div></div>
+
+<div class="bottombar" id="bar">
+  <div class="row" id="rowBtns">
+    <button class="btn-primary" id="mainBtn" type="button">お題を出す</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var st={phase:'rule',muted:false,ac:null,noise:null,timers:[],deck:[],rev:false,topic:'',raf:0};
+
+  var TOPICS=[
+    '赤いもの','黄色いもの','丸いもの','冷たいもの','甘いもの','辛いもの','柔らかいもの','光るもの',
+    '居酒屋の定番メニュー','唐揚げにかけるもの','ビールに合うおつまみ','お通しで出てきそうなもの','〆に食べたいもの','コンビニおにぎりの具','カップ麺のメーカー',
+    '都道府県','東京の駅名','温泉地','海外の都市','世界の国名','日本の山','政令指定都市',
+    '動物','4本足の動物','鳥','海の生き物','虫','ペットにしたい動物','動物園で見る動物',
+    '夏といえば','冬といえば','学校にあるもの','文房具','カバンに入っているもの','部屋にあるもの','100均で買うもの','コンビニで買うもの',
+    '歌手・バンド名','お笑い芸人','アニメのタイトル','ジブリ作品','ゲームのタイトル','スポーツ','球技','オリンピック競技',
+    '男性の名前','女性の名前','苗字','「か」から始まる言葉','「ま」から始まる言葉','「さ」から始まる言葉','3文字の言葉',
+    '野菜','果物','お寿司のネタ','鍋の具','カレーの具','ラーメンのトッピング','ファミレスのメニュー','お菓子','アイスの味','お酒の種類',
+    '職業','漢字一文字','乗り物','色','楽器','花','天気に関する言葉','家電','ブランド名','電車の路線名'
+  ];
+
+  function ensureAudio(){
+    if(!st.ac){var AC=window.AudioContext||window.webkitAudioContext;if(AC){try{st.ac=new AC();}catch(e){}}}
+    if(st.ac&&st.ac.state==='suspended')st.ac.resume();
+    if(st.ac&&!st.noise){var n=st.ac.sampleRate*.6,b=st.ac.createBuffer(1,n,st.ac.sampleRate),d=b.getChannelData(0);for(var i=0;i<n;i++)d[i]=Math.random()*2-1;st.noise=b;}
+  }
+  function tone(f,dur,type,vol,slide){
+    if(st.muted||!st.ac)return;var t=st.ac.currentTime;
+    var o=st.ac.createOscillator(),g=st.ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+    if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol||.15,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g);g.connect(st.ac.destination);o.start(t);o.stop(t+dur+.02);
+  }
+  function noise(dur,vol,freq){
+    if(st.muted||!st.ac||!st.noise)return;var t=st.ac.currentTime;
+    var s=st.ac.createBufferSource();s.buffer=st.noise;
+    var f=st.ac.createBiquadFilter();f.type='bandpass';f.frequency.value=freq||2000;f.Q.value=.7;
+    var g=st.ac.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    s.connect(f);f.connect(g);g.connect(st.ac.destination);s.start(t);s.stop(t+dur+.02);
+  }
+  function vib(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
+  function later(fn,ms){var id=setTimeout(fn,ms);st.timers.push(id);return id;}
+  function clearAll(){st.timers.forEach(clearTimeout);st.timers=[];cancelAnimationFrame(st.raf);}
+  function show(id){['s-rule','s-game'].forEach(function(s){$(s).classList.toggle('active',s===id);});}
+
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  function nextTopic(){
+    if(!st.deck.length)st.deck=shuffle(TOPICS.slice());
+    return st.deck.pop();
+  }
+
+  // ---- お題リール ----
+  function spin(){
+    ensureAudio();clearAll();
+    st.phase='spin';
+    st.rev=Math.random()<.2;
+    st.topic=nextTopic();
+    document.body.classList.remove('rev');
+    show('s-game');
+    $('rowBtns').innerHTML='';
+    var reel=$('reel');reel.classList.remove('land');
+    var stamp=$('stamp');stamp.className='stamp';stamp.querySelector('.m').textContent='';stamp.querySelector('.s').textContent='';
+    $('lbl').textContent='お題';
+    var N=26,items=[];
+    for(var i=0;i<N-1;i++)items.push(TOPICS[Math.floor(Math.random()*TOPICS.length)]);
+    items.push(st.topic);
+    var inner=$('reelin');inner.innerHTML='';
+    items.forEach(function(t){var d=document.createElement('div');d.textContent=t;inner.appendChild(d);});
+    var H=132,total=(N-1)*H,dur=2600,t0=performance.now(),lastIdx=-1;
+    inner.style.transform='translateY(0)';
+    (function frame(now){
+      var p=Math.min((now-t0)/dur,1),e=1-Math.pow(1-p,3.2);
+      var y=total*e;inner.style.transform='translateY(-'+y+'px)';
+      var idx=Math.floor((y+H/2)/H);
+      if(idx!==lastIdx){lastIdx=idx;tone(900+Math.random()*60,.025,'square',.05);}
+      if(p<1){st.raf=requestAnimationFrame(frame);}
+      else{
+        reel.classList.add('land');
+        tone(180,.2,'sine',.3,90);tone(540,.1,'triangle',.14);vib([40]);
+        later(announce,650);
+      }
+    })(t0);
+  }
+
+  function announce(){
+    var stamp=$('stamp'),m=stamp.querySelector('.m'),s=stamp.querySelector('.s');
+    if(st.rev){
+      document.body.classList.add('rev');
+      m.textContent='逆!かぶらなかった人が飲む';
+      s.textContent='全員バラバラなら、全員飲む。誰かとかぶらないよう、ひねり出せ。';
+      stamp.className='stamp in rev';
+      tone(240,.2,'sawtooth',.2,480);later(function(){tone(480,.25,'sawtooth',.2,240);},180);
+    }else{
+      m.textContent='かぶったら飲む';
+      s.textContent='同じ答えを言った人は、全員飲む。';
+      stamp.className='stamp in';
+      tone(330,.12,'triangle',.2);later(function(){tone(495,.2,'triangle',.2);},110);
+    }
+    vib([60]);
+    $('rowBtns').innerHTML='<button class="btn-sub" id="reBtn" type="button">お題変更</button><button class="btn-primary" id="goBtn" type="button">せーの!</button>';
+    $('reBtn').addEventListener('click',spin);
+    $('goBtn').addEventListener('click',countdown);
+    st.phase='ready';
+  }
+
+  // ---- 3,2,1,せーの ----
+  function countdown(){
+    ensureAudio();st.phase='count';
+    $('rowBtns').innerHTML='';
+    var c=$('count'),n=$('cn');
+    c.className='count on';
+    var seq=['3','2','1'];
+    seq.forEach(function(v,i){
+      later(function(){
+        n.className='n';void n.offsetWidth;n.textContent=v;n.className='n';
+        tone(520+i*70,.14,'triangle',.28);noise(.04,.25,3000);vib([25]);
+      },i*800);
+    });
+    later(function(){
+      c.className='count on go'+(st.rev?' rev':'');
+      n.className='n go';n.textContent='せーの!';
+      tone(784,.35,'square',.22);tone(392,.6,'sawtooth',.2,196);noise(.3,.7,1500);vib([220]);
+    },2400);
+    later(function(){
+      c.className='count';
+      st.phase='ready';
+      $('rowBtns').innerHTML='<button class="btn-primary" id="nxBtn" type="button">次のお題</button>';
+      $('nxBtn').addEventListener('click',spin);
+    },3900);
+  }
+
+  $('mainBtn').addEventListener('click',function(){ensureAudio();if(st.phase==='rule')spin();});
+  $('muteBtn').addEventListener('click',function(){st.muted=!st.muted;this.textContent=st.muted?'音 OFF':'音 ON';if(!st.muted)ensureAudio();});
+})();
+</script>
+</body>
+</html>

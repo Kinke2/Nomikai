@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>乾杯ガチャ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-base:#0F1012; --bg-surface:#191B20; --bg-raised:#22252C; --line:#31353D;
+    --text:#F2F1ED; --text-muted:#8B8E97;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg-base);color:var(--text);
+    font-family:'Zen Kaku Gothic New',sans-serif;
+    min-height:100vh;display:flex;justify-content:center;
+    -webkit-tap-highlight-color:transparent;overflow-x:hidden;
+    transition:background .6s ease;
+  }
+  body.dim{background:#050506;}
+  #app{width:100%;max-width:460px;min-height:100vh;display:flex;flex-direction:column;position:relative;padding:24px 20px 150px;}
+  .btn-mute{
+    position:absolute;top:22px;right:20px;z-index:5;background:var(--bg-surface);
+    border:1px solid var(--line);color:var(--text-muted);font-size:11px;font-weight:700;
+    padding:6px 12px;border-radius:999px;font-family:inherit;cursor:pointer;
+  }
+  .eyebrow{color:var(--text-muted);font-size:12px;letter-spacing:.04em;margin-bottom:6px;}
+  .title{font-size:22px;font-weight:900;}
+  .stats{color:var(--text-muted);font-size:12.5px;margin-top:8px;}
+  .stats b{color:var(--text);font-weight:700;}
+
+  .stage{position:relative;width:300px;height:420px;margin:14px auto 0;flex:none;}
+  .stage svg{position:absolute;inset:0;width:100%;height:100%;}
+  .shake{animation:domeShake .09s infinite;}
+  @keyframes domeShake{
+    0%{transform:translate(0,0) rotate(0);}
+    25%{transform:translate(-3px,2px) rotate(-1.2deg);}
+    50%{transform:translate(2px,-3px) rotate(1deg);}
+    75%{transform:translate(3px,2px) rotate(-.6deg);}
+    100%{transform:translate(0,0) rotate(0);}
+  }
+  #crank{transform-origin:150px 300px;}
+
+  .capsule{
+    position:absolute;left:108px;top:330px;width:84px;height:84px;z-index:6;
+    display:none;cursor:pointer;touch-action:manipulation;
+    --cc:#E6E3DA;
+    transform:scale(.55);
+  }
+  .capsule.show{display:block;}
+  .capsule.drop{animation:drop .7s cubic-bezier(.3,0,.4,1) forwards;}
+  @keyframes drop{
+    0%{transform:translateY(-70px) scale(.5);opacity:0;}
+    35%{transform:translateY(8px) scale(.55);opacity:1;}
+    55%{transform:translateY(-12px) scale(.55);}
+    75%{transform:translateY(3px) scale(.55);}
+    100%{transform:translateY(0) scale(.55);}
+  }
+  .capsule.up{transform:translateY(-175px) scale(1.7);transition:transform .55s cubic-bezier(.2,.9,.3,1.1);}
+  .capsule.up.wob{animation:wob .5s ease-in-out infinite;}
+  @keyframes wob{0%,100%{rotate:-4deg;}50%{rotate:4deg;}}
+  .cap-half{position:absolute;left:0;width:84px;height:42px;transition:background .25s ease;}
+  .cap-top{top:0;background:var(--cc);border-radius:42px 42px 0 0;box-shadow:inset 0 8px 10px rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.18);}
+  .cap-bot{top:42px;background:#EDEAE2;border-radius:0 0 42px 42px;box-shadow:inset 0 -8px 10px rgba(0,0,0,.2);}
+  .cap-ring{position:absolute;left:0;top:40px;width:84px;height:4px;background:rgba(0,0,0,.28);}
+  .capsule.rainbow .cap-top{background:conic-gradient(#e5484d,#e8c24a,#5fd0a8,#4fa3e0,#8b8ff0,#e5484d);animation:hue 1.2s linear infinite;}
+  @keyframes hue{to{filter:hue-rotate(360deg);}}
+  .capsule.open .cap-top{transition:transform .6s cubic-bezier(.2,.8,.3,1),opacity .6s ease;transform:translate(-40px,-120px) rotate(-70deg);opacity:0;}
+  .capsule.open .cap-bot{transition:transform .6s cubic-bezier(.2,.8,.3,1),opacity .6s ease;transform:translate(40px,120px) rotate(60deg);opacity:0;}
+  .capsule .glow{
+    position:absolute;inset:-26px;border-radius:50%;opacity:0;pointer-events:none;
+    background:radial-gradient(circle,var(--cc) 0%,transparent 68%);transition:opacity .3s ease;
+  }
+  .capsule.up .glow{opacity:.5;}
+
+  .hint{text-align:center;color:var(--text-muted);font-size:13px;line-height:1.7;margin-top:8px;min-height:44px;}
+  .note{text-align:center;color:#5d6068;font-size:11px;margin-top:auto;padding-top:18px;line-height:1.6;}
+
+  .flash{position:fixed;inset:0;z-index:40;pointer-events:none;opacity:0;background:#fff;}
+  .flash.go{animation:fl .5s ease-out;}
+  @keyframes fl{0%{opacity:.85;}100%{opacity:0;}}
+  .fx{position:fixed;inset:0;z-index:41;pointer-events:none;overflow:hidden;}
+  .bit{position:absolute;top:-20px;width:8px;height:14px;opacity:.95;animation:fall linear forwards;}
+  @keyframes fall{to{transform:translateY(110vh) rotate(720deg);}}
+
+  .overlay{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:24px 24px 110px;background:rgba(5,5,6,.82);}
+  .overlay.show{display:flex;animation:fadeIn .3s ease;}
+  @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+  .card{
+    width:100%;max-width:360px;border-radius:22px;padding:34px 26px 30px;text-align:center;
+    background:var(--bg-surface);border:2px solid var(--rc);
+    box-shadow:0 20px 60px -14px var(--rc);
+    animation:cardIn .55s cubic-bezier(.2,1.1,.3,1);
+    --rc:#E6E3DA;
+  }
+  @keyframes cardIn{from{transform:scale(.6) rotate(-4deg);opacity:0;}to{transform:scale(1) rotate(0);opacity:1;}}
+  .rank{font-size:13px;font-weight:900;letter-spacing:.3em;color:var(--rc);}
+  .prize{font-size:25px;font-weight:900;line-height:1.55;margin:22px 0 8px;}
+  .sub{color:var(--text-muted);font-size:12.5px;line-height:1.7;}
+  .card.ur{border-color:transparent;background:linear-gradient(var(--bg-surface),var(--bg-surface)) padding-box,conic-gradient(#e5484d,#e8c24a,#5fd0a8,#4fa3e0,#8b8ff0,#e5484d) border-box;}
+  .card.ur .rank{background:conic-gradient(#e5484d,#e8c24a,#5fd0a8,#4fa3e0,#8b8ff0,#e5484d);-webkit-background-clip:text;background-clip:text;color:transparent;}
+
+  .bottombar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:460px;z-index:35;
+    padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg-base) 62%,transparent);}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .btn-primary{width:100%;background:var(--text);color:#0F1012;border-radius:14px;padding:16px;font-size:15.5px;font-weight:900;}
+  .btn-primary:disabled{opacity:.35;}
+</style>
+</head>
+<body>
+<div id="app">
+  <button class="btn-mute" id="muteBtn" type="button">音 ON</button>
+  <div class="eyebrow">KANPAI GACHA</div>
+  <div class="title">乾杯ガチャ</div>
+  <div class="stats">回した数 <b id="cnt">0</b>　　激レア以上 <b id="rareCnt">0</b></div>
+
+  <div class="stage" id="stage">
+    <svg id="machine" viewBox="0 0 300 420" xmlns="http://www.w3.org/2000/svg">
+      <defs><clipPath id="domeClip"><circle cx="150" cy="125" r="92"/></clipPath></defs>
+      <ellipse cx="150" cy="410" rx="100" ry="8" fill="#000" opacity=".4"/>
+      <rect x="66" y="212" width="168" height="190" rx="22" fill="#C23B33"/>
+      <rect x="66" y="212" width="168" height="190" rx="22" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/>
+      <rect x="74" y="220" width="152" height="10" rx="5" fill="#fff" opacity=".12"/>
+      <circle cx="150" cy="125" r="100" fill="#15171B" stroke="#31353D" stroke-width="2"/>
+      <g clip-path="url(#domeClip)"><g id="domeCaps"></g></g>
+      <circle cx="150" cy="125" r="96" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+      <path d="M92 78 A74 74 0 0 1 140 52" stroke="#fff" stroke-opacity=".28" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <rect x="96" y="196" width="108" height="26" rx="8" fill="#9E2F29"/>
+      <circle cx="150" cy="300" r="42" fill="#8F2A24"/>
+      <circle cx="150" cy="300" r="36" fill="#E9E4D8"/>
+      <g id="crank">
+        <rect x="140" y="268" width="20" height="64" rx="10" fill="#B9B3A3"/>
+        <rect x="136" y="282" width="28" height="36" rx="8" fill="#CFC9B9"/>
+        <circle cx="150" cy="300" r="7" fill="#7a7466"/>
+      </g>
+      <rect x="104" y="342" width="92" height="48" rx="12" fill="#0A0A0C"/>
+    </svg>
+    <div class="capsule" id="capsule">
+      <div class="glow"></div>
+      <div class="cap-half cap-bot"></div>
+      <div class="cap-half cap-top"></div>
+      <div class="cap-ring"></div>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">ハンドルを回すとカプセルが出てくる。</div>
+  <div class="note">飲めない人はソフトドリンクでOK。無理に飲ませるのはなし。</div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card" id="card">
+    <div class="rank" id="rank"></div>
+    <div class="prize" id="prize"></div>
+    <div class="sub" id="sub"></div>
+  </div>
+</div>
+
+<div class="flash" id="flash"></div>
+<div class="fx" id="fx"></div>
+
+<div class="bottombar">
+  <button class="btn-primary" id="mainBtn" type="button">ハンドルを回す</button>
+</div>
+
+<script>
+(function(){
+  var RANKS = {
+    n:  {label:'ふつう',   color:'#E6E3DA', weight:58},
+    r:  {label:'レア',     color:'#4FA3E0', weight:27},
+    sr: {label:'激レア',   color:'#E8C24A', weight:12},
+    ur: {label:'超激レア', color:'#E5484D', weight:3}
+  };
+  var POOL = {
+    n: [
+      '自分が一口飲む',
+      '右隣の人が一口',
+      '左隣の人が一口',
+      '目が合った人と同時に一口',
+      'いま一番しゃべっていない人が一口',
+      '一番最近トイレに行った人が一口',
+      '誕生日がいちばん近い人が一口',
+      '今日いちばん遅れて来た人が一口',
+      '自分と、向かいの人が一口',
+      '斜め前の人が一口'
+    ],
+    r: [
+      '好きな人を1人選んで、二人で乾杯して飲む',
+      '全員で乾杯。飲むのは各自一口',
+      '最年長と最年少が一口ずつ',
+      '一番酔っていなさそうな人が、グラスの3分の1まで',
+      '指名した人と「せーの」で同時に飲む',
+      '自分から時計回りに3人が一口',
+      '好きな人の名前を呼んで、その人が一口'
+    ],
+    sr: [
+      '2人を指名して、その2人が飲む',
+      '全員、隣の人と乾杯してから飲む',
+      '「飲まない券」を1枚獲得。次に自分が飲む場面で、1回だけパスできる',
+      'これから3分間、語尾に「にゃ」。忘れたら一口',
+      '全員、自分のグラスを時計回りに1つずらして飲む'
+    ],
+    ur: [
+      'あなたが今夜の王様。次の乾杯の音頭を決めて、全員がそれに従う',
+      'あなた以外、全員が飲む',
+      '全員でグラスを掲げて乾杯。そのあとは、各自のペースで'
+    ]
+  };
+  var subTexts = {n:'ほどほどに。', r:'ちょっと当たり。', sr:'これは珍しい。', ur:'ほとんど出ません。'};
+  var used = {n:[],r:[],sr:[],ur:[]};
+
+  var st = {phase:'idle', muted:false, ac:null, count:0, rare:0, cur:null};
+  function $(id){return document.getElementById(id);}
+  var capsule=$('capsule'), mainBtn=$('mainBtn'), hint=$('hint'), machine=$('machine');
+  var domeCaps=$('domeCaps'), crank=$('crank'), overlay=$('overlay'), card=$('card');
+
+  var PALETTE=['#E5484D','#4FA3E0','#E8C24A','#5FD0A8','#E9E4D8','#F08A4B','#8B8FF0'];
+  (function buildDome(){
+    var pts=[],tries=0,NS='http://www.w3.org/2000/svg';
+    while(pts.length<17 && tries<600){
+      tries++;
+      var a=Math.random()*Math.PI*2, d=Math.sqrt(Math.random())*72;
+      var x=150+Math.cos(a)*d, y=125+Math.sin(a)*d;
+      if(pts.every(function(p){return Math.hypot(p[0]-x,p[1]-y)>31;})) pts.push([x,y]);
+    }
+    pts.forEach(function(p){
+      var g=document.createElementNS(NS,'g');
+      var c1=PALETTE[Math.floor(Math.random()*PALETTE.length)];
+      g.setAttribute('transform','translate('+p[0]+' '+p[1]+') rotate('+Math.floor(Math.random()*360)+')');
+      g.innerHTML='<circle r="16" fill="#EDEAE2"/><path d="M-16 0 A16 16 0 0 1 16 0 Z" fill="'+c1+'"/>'+
+        '<circle r="16" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="1.2"/>'+
+        '<circle cx="-6" cy="-7" r="3" fill="#fff" opacity=".45"/>';
+      domeCaps.appendChild(g);
+    });
+  })();
+
+  function ensureAudio(){
+    if(!st.ac){var AC=window.AudioContext||window.webkitAudioContext;if(AC){try{st.ac=new AC();}catch(e){}}}
+    if(st.ac&&st.ac.state==='suspended'){st.ac.resume();}
+  }
+  function tone(freq,dur,type,vol,when,slide){
+    if(st.muted||!st.ac)return;
+    var t=st.ac.currentTime+(when||0);
+    var o=st.ac.createOscillator(),g=st.ac.createGain();
+    o.type=type||'sine';o.frequency.setValueAtTime(freq,t);
+    if(slide){o.frequency.exponentialRampToValueAtTime(slide,t+dur);}
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||.15,t+.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g);g.connect(st.ac.destination);o.start(t);o.stop(t+dur+.02);
+  }
+  function tick(){tone(900+Math.random()*200,.04,'square',.06);}
+  function thud(){tone(160,.25,'sine',.35,0,60);tone(90,.2,'triangle',.25,.08,50);}
+  function pop(){tone(300,.18,'triangle',.3,0,900);tone(1500,.1,'sine',.12,.05);}
+  function chime(level){
+    var base=[523,659,784,988][level]||523;
+    tone(base,.5,'sine',.2);tone(base*1.5,.5,'sine',.12,.04);
+    if(level>=2){tone(base*2,.6,'triangle',.12,.1);}
+    if(level>=3){[0,1,2,3,4].forEach(function(i){tone(1046+i*180,.5,'sine',.1,.1+i*.1);});}
+  }
+
+  function flash(color){
+    var f=$('flash');f.style.background=color||'#fff';f.classList.remove('go');void f.offsetWidth;f.classList.add('go');
+  }
+  function confetti(n,colors){
+    var fx=$('fx');
+    for(var i=0;i<n;i++){
+      var b=document.createElement('div');b.className='bit';
+      b.style.left=Math.random()*100+'vw';
+      b.style.background=colors[Math.floor(Math.random()*colors.length)];
+      b.style.animationDuration=(1.6+Math.random()*1.8)+'s';
+      b.style.animationDelay=(Math.random()*.6)+'s';
+      fx.appendChild(b);
+      (function(el){setTimeout(function(){el.remove();},4200);})(b);
+    }
+  }
+  function vib(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
+
+  function pickRank(){
+    var tot=0,k;for(k in RANKS)tot+=RANKS[k].weight;
+    var r=Math.random()*tot;
+    for(k in RANKS){r-=RANKS[k].weight;if(r<0)return k;}
+    return 'n';
+  }
+  function pickPrize(rk){
+    var list=POOL[rk];
+    if(used[rk].length>=list.length)used[rk]=[];
+    var idx;do{idx=Math.floor(Math.random()*list.length);}while(used[rk].indexOf(idx)>=0);
+    used[rk].push(idx);
+    return list[idx];
+  }
+
+  function setIdle(){
+    st.phase='idle';
+    capsule.className='capsule';capsule.style.setProperty('--cc','#E6E3DA');
+    document.body.classList.remove('dim');
+    mainBtn.disabled=false;mainBtn.textContent='ハンドルを回す';
+    hint.textContent='ハンドルを回すとカプセルが出てくる。';
+  }
+
+  function doCrank(){
+    if(st.phase!=='idle')return;
+    ensureAudio();
+    st.phase='cranking';mainBtn.disabled=true;
+    var rk=pickRank();
+    st.cur={rank:rk,prize:pickPrize(rk)};
+    st.count++;if(rk==='sr'||rk==='ur')st.rare++;
+    $('cnt').textContent=st.count;$('rareCnt').textContent=st.rare;
+    hint.textContent='';
+    crank.style.transition='transform 1.5s cubic-bezier(.4,0,.3,1)';
+    crank.style.transform='rotate(720deg)';
+    machine.classList.add('shake');
+    var n=0,iv=setInterval(function(){tick();n++;if(n>14)clearInterval(iv);},100);
+    vib([40,30,40,30,40]);
+    if(rk==='sr'||rk==='ur'){setTimeout(function(){document.body.classList.add('dim');},700);}
+    setTimeout(function(){
+      machine.classList.remove('shake');
+      crank.style.transition='none';crank.style.transform='rotate(0deg)';
+      drop();
+    },1600);
+  }
+
+  function drop(){
+    st.phase='dropping';
+    capsule.className='capsule show drop';capsule.style.setProperty('--cc','#E6E3DA');
+    thud();vib(60);
+    setTimeout(function(){
+      st.phase='ready';
+      capsule.className='capsule show';
+      mainBtn.disabled=false;mainBtn.textContent='カプセルを手に取る';
+      hint.textContent='出てきたカプセルをタップ。';
+    },750);
+  }
+
+  function pickUp(){
+    if(st.phase!=='ready')return;
+    st.phase='color';mainBtn.disabled=true;hint.textContent='';
+    capsule.classList.add('up');
+    var order=['n','r','sr','ur'],target=order.indexOf(st.cur.rank),step=0;
+    function next(){
+      if(step>=target){setTimeout(ready,700);return;}
+      step++;
+      var rk=order[step];
+      setTimeout(function(){
+        if(rk==='ur'){capsule.classList.add('rainbow');}
+        else{capsule.style.setProperty('--cc',RANKS[rk].color);}
+        flash(rk==='ur'?'#fff':RANKS[rk].color);
+        chime(step);vib(80);
+        next();
+      },850);
+    }
+    setTimeout(function(){ if(target===0){ready();}else{next();} },700);
+  }
+
+  function ready(){
+    st.phase='open';capsule.classList.add('wob');
+    mainBtn.disabled=false;mainBtn.textContent='開ける';
+    hint.textContent='もう一度タップで開ける。';
+  }
+
+  function openIt(){
+    if(st.phase!=='open')return;
+    st.phase='card';mainBtn.disabled=true;
+    capsule.classList.remove('wob');capsule.classList.add('open');
+    pop();vib(100);
+    var rk=st.cur.rank,R=RANKS[rk];
+    setTimeout(function(){
+      card.className='card'+(rk==='ur'?' ur':'');card.style.setProperty('--rc',R.color);
+      $('rank').textContent=R.label;
+      $('prize').textContent=st.cur.prize;
+      $('sub').textContent=subTexts[rk];
+      overlay.classList.add('show');
+      if(rk==='ur'){chime(3);flash('#fff');confetti(70,['#E5484D','#E8C24A','#5FD0A8','#4FA3E0','#8B8FF0']);}
+      else if(rk==='sr'){chime(2);confetti(36,['#E8C24A','#F2E3A0','#ffffff']);}
+      else if(rk==='r'){tone(660,.25,'sine',.15);}
+      else{tone(440,.2,'sine',.1);}
+      mainBtn.disabled=false;mainBtn.textContent='もう1回まわす';
+      st.phase='done';
+    },520);
+  }
+
+  function again(){
+    overlay.classList.remove('show');
+    setIdle();
+    setTimeout(doCrank,150);
+  }
+
+  mainBtn.addEventListener('click',function(){
+    ensureAudio();
+    if(st.phase==='idle')doCrank();
+    else if(st.phase==='ready')pickUp();
+    else if(st.phase==='open')openIt();
+    else if(st.phase==='done')again();
+  });
+  capsule.addEventListener('click',function(){
+    ensureAudio();
+    if(st.phase==='ready')pickUp();else if(st.phase==='open')openIt();
+  });
+  machine.addEventListener('click',function(){ if(st.phase==='idle')doCrank(); });
+  $('muteBtn').addEventListener('click',function(){
+    st.muted=!st.muted;this.textContent=st.muted?'音 OFF':'音 ON';if(!st.muted)ensureAudio();
+  });
+})();
+</script>
+</body>
+</html>

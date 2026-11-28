@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>指名手配</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg-base:#0F1012;--bg-surface:#191B20;--line:#31353D;--text:#F2F1ED;--text-muted:#8B8E97;}
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg-base);color:var(--text);font-family:'Zen Kaku Gothic New',sans-serif;min-height:100vh;display:flex;justify-content:center;-webkit-tap-highlight-color:transparent;overflow:hidden;user-select:none;-webkit-user-select:none;}
+  #app{width:100%;max-width:460px;min-height:100vh;display:flex;flex-direction:column;position:relative;padding:24px 20px 120px;}
+  .btn-mute{position:absolute;top:22px;right:20px;z-index:5;background:var(--bg-surface);border:1px solid var(--line);color:var(--text-muted);font-size:11px;font-weight:700;padding:6px 12px;border-radius:999px;font-family:inherit;cursor:pointer;}
+  .eyebrow{color:var(--text-muted);font-size:12px;letter-spacing:.04em;margin-bottom:6px;}
+  .title{font-size:22px;font-weight:900;}
+  .screen{display:none;flex-direction:column;flex:1;animation:fadeIn .3s ease;}
+  .screen.active{display:flex;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .rule{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;font-size:15px;line-height:1.9;color:#D5D4CF;}
+  .rule b{color:var(--text);}
+  .rule .big{font-size:28px;font-weight:900;color:var(--text);line-height:1.5;}
+  .bottombar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:460px;z-index:10;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg-base) 62%,transparent);}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .btn-primary{width:100%;background:var(--text);color:#0F1012;border-radius:14px;padding:16px;font-size:15.5px;font-weight:900;}
+  .row{display:flex;gap:10px;}
+  .btn-sub{flex:0 0 34%;background:var(--bg-surface);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:14.5px;font-weight:700;}
+  .row .btn-primary{flex:1;}
+  .count{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(15,16,18,.94);}
+  .count.on{display:flex;}
+  .count .n{font-size:190px;font-weight:900;line-height:1;animation:cnt .55s cubic-bezier(.2,1.5,.4,1) both;}
+  .count .n.go{font-size:92px;color:#fff;letter-spacing:.06em;animation:goIn .3s cubic-bezier(.2,1.7,.4,1) both;}
+  @keyframes cnt{from{transform:scale(1.9);opacity:0;}to{transform:scale(1);opacity:1;}}
+  @keyframes goIn{from{transform:scale(2.6);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .count.go{animation:goShake .45s ease-out;}
+  @keyframes goShake{0%,100%{transform:translate(0);}20%{transform:translate(-8px,5px);}40%{transform:translate(7px,-5px);}60%{transform:translate(-4px,-4px);}}
+  .count .ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;border:6px solid #fff;opacity:0;}
+  .count.go .ring{animation:ring .7s ease-out;}
+  @keyframes ring{0%{transform:scale(1);opacity:.9;}100%{transform:scale(34);opacity:0;}}
+  body{transition:background .4s;}
+  .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;}
+  .lbl{color:var(--text-muted);font-size:12.5px;letter-spacing:.14em;}
+  .poster{width:100%;max-width:340px;background:#d9c7a0;color:#2a1d10;border-radius:3px;padding:20px 18px 22px;position:relative;box-shadow:0 14px 40px rgba(0,0,0,.6);
+    background-image:repeating-linear-gradient(0deg,rgba(90,60,20,.06) 0 2px,transparent 2px 5px),radial-gradient(ellipse at 20% 15%,rgba(120,80,30,.25),transparent 55%),radial-gradient(ellipse at 85% 90%,rgba(90,50,10,.3),transparent 50%);
+    transform:rotate(-1.2deg);}
+  .poster::before{content:'';position:absolute;inset:7px;border:2px solid #2a1d10;pointer-events:none;}
+  .poster .hd{font-family:'Shippori Mincho',serif;font-weight:800;font-size:44px;letter-spacing:.14em;line-height:1;margin:8px 0 2px;}
+  .poster .sub{font-family:'Shippori Mincho',serif;font-size:12px;letter-spacing:.3em;}
+  .poster .photo{width:150px;height:120px;margin:14px auto 12px;border:2px solid #2a1d10;background:#b8a57b;position:relative;overflow:hidden;}
+  .poster .photo svg{position:absolute;left:0;top:0;width:100%;height:100%;}
+  .poster .reelwin{height:78px;overflow:hidden;position:relative;border-top:2px solid #2a1d10;border-bottom:2px solid #2a1d10;margin:0 4px;}
+  .reelin{position:absolute;left:0;right:0;top:0;will-change:transform;}
+  .reelin div{height:78px;display:flex;align-items:center;justify-content:center;font-family:'Shippori Mincho',serif;font-weight:800;font-size:21px;line-height:1.35;padding:0 6px;}
+  .poster .note{margin-top:12px;font-size:12.5px;font-weight:700;letter-spacing:.04em;min-height:19px;}
+  .poster.land .reelin div:last-child{animation:land .5s cubic-bezier(.2,1.8,.4,1);}
+  @keyframes land{from{transform:scale(1.2);}to{transform:scale(1);}}
+  .seal{position:absolute;right:-6px;bottom:44px;font-family:'Shippori Mincho',serif;font-weight:800;font-size:22px;color:#b3261e;border:4px solid #b3261e;padding:2px 10px;border-radius:4px;letter-spacing:.12em;transform:rotate(-14deg);opacity:0;background:rgba(217,199,160,.35);}
+  .seal.in{animation:seal .3s cubic-bezier(.2,1.7,.4,1) both;}
+  @keyframes seal{from{transform:rotate(-14deg) scale(2.8);opacity:0;}to{transform:rotate(-14deg) scale(1);opacity:.92;}}
+  .rulebox{min-height:84px;display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .rulebox .m{font-size:25px;font-weight:900;}
+  .rulebox .s{font-size:13.5px;color:var(--text-muted);line-height:1.7;max-width:340px;}
+  .rulebox.in .m{animation:stampIn .32s cubic-bezier(.2,1.7,.4,1) both;}
+  @keyframes stampIn{from{transform:scale(2.2);opacity:0;}to{transform:none;opacity:1;}}
+  .count.go{background:#b3261e;}
+  .count.go.alt{background:#c98a14;}
+  .count .n.go{font-size:84px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <button class="btn-mute" id="muteBtn" type="button">音 ON</button>
+  <div class="screen active" id="s-rule">
+    <div class="eyebrow">POINT AT ONE</div>
+    <div class="title">指名手配</div>
+    <div class="rule">
+      <div class="big">犯人は、<br>この中にいる。</div>
+      <div>手配書に<b>「この中で一番○○な人」</b>が出る。<br>
+      <b>3、2、1、「指せ!」</b>で、全員が同時にその人を指さす。自分を指してもいい。<br>
+      <b>一番多く指された人が飲む。</b>同数なら、全員で乾杯。<br>
+      たまに<b>「連帯責任」</b>や<b>「逆」</b>の手配書が出る。<br>
+      指す相手は直前まで悩んでいい。ただし、指した後に変えるのは禁止。</div>
+    </div>
+  </div>
+  <div class="screen" id="s-game">
+    <div class="stage">
+      <div class="lbl" id="lbl">手配書</div>
+      <div class="poster" id="poster">
+        <div class="hd">指名手配</div>
+        <div class="sub">この中で、一番</div>
+        <div class="photo"><svg viewBox="0 0 150 120"><circle cx="75" cy="46" r="24" fill="#6b5a3a"/><path d="M20 120 Q22 76 75 72 Q128 76 130 120Z" fill="#6b5a3a"/><text x="75" y="60" text-anchor="middle" font-size="34" font-weight="900" fill="#d9c7a0" font-family="serif">?</text></svg></div>
+        <div class="reelwin"><div class="reelin" id="reelin"></div></div>
+        <div class="note" id="note"></div>
+        <div class="seal" id="seal">確定</div>
+      </div>
+      <div class="rulebox" id="rulebox"><div class="m"></div><div class="s"></div></div>
+    </div>
+  </div>
+</div>
+<div class="count" id="count"><div class="ring"></div><div class="n" id="cn"></div></div>
+<div class="bottombar" id="bar"><div class="row" id="rowBtns"><button class="btn-primary" id="mainBtn" type="button">手配書を出す</button></div></div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var st={muted:false,ac:null,noise:null,timers:[],raf:0};
+  function ensureAudio(){
+    if(!st.ac){var AC=window.AudioContext||window.webkitAudioContext;if(AC){try{st.ac=new AC();}catch(e){}}}
+    if(st.ac&&st.ac.state==='suspended')st.ac.resume();
+    if(st.ac&&!st.noise){var n=st.ac.sampleRate*.6,b=st.ac.createBuffer(1,n,st.ac.sampleRate),d=b.getChannelData(0);for(var i=0;i<n;i++)d[i]=Math.random()*2-1;st.noise=b;}
+  }
+  function tone(f,dur,type,vol,slide){
+    if(st.muted||!st.ac)return;var t=st.ac.currentTime;
+    var o=st.ac.createOscillator(),g=st.ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+    if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol||.15,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g);g.connect(st.ac.destination);o.start(t);o.stop(t+dur+.02);
+  }
+  function noise(dur,vol,freq){
+    if(st.muted||!st.ac||!st.noise)return;var t=st.ac.currentTime;
+    var s=st.ac.createBufferSource();s.buffer=st.noise;
+    var f=st.ac.createBiquadFilter();f.type='bandpass';f.frequency.value=freq||2000;f.Q.value=.7;
+    var g=st.ac.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    s.connect(f);f.connect(g);g.connect(st.ac.destination);s.start(t);s.stop(t+dur+.02);
+  }
+  function vib(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
+  function later(fn,ms){var id=setTimeout(fn,ms);st.timers.push(id);return id;}
+  function clearAll(){st.timers.forEach(clearTimeout);st.timers=[];cancelAnimationFrame(st.raf);}
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  var wl=null;function keepAwake(){try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(l){wl=l;}).catch(function(){});}catch(e){}}
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&wl)keepAwake();});
+  var TOPICS=[
+    '酒に強そうな人','酒に弱そうな人','二日酔いで遅刻しそうな人','酔うと泣きそうな人','酔うと脱ぎそうな人','酔うと説教しそうな人','酔うと寝そうな人','終電を逃しそうな人',
+    '隠し事がありそうな人','嘘が下手そうな人','秘密を守れなさそうな人','一番モテそうな人','実は一番モテていない人','浮気しそうな人','結婚が早そうな人','結婚が遅そうな人',
+    '離婚しそうな人','実は寂しがり屋な人','一番お金を持っていそうな人','お金遣いが荒そうな人','宝くじが当たったら消えそうな人','将来社長になりそうな人','将来テレビに出そうな人','無人島で生き残れそうな人',
+    '一番足が速そうな人','運動音痴そうな人','料理がうまそうな人','部屋が汚そうな人','整理整頓が完璧そうな人','朝が弱そうな人','遅刻の常習犯っぽい人','待ち合わせに一番早く来そうな人',
+    '怒ると一番怖そうな人','ケンカが強そうな人','ホラー映画で最初にやられそうな人','幽霊が見えそうな人','占いを信じていそうな人','猫っぽい人','犬っぽい人','動物園にいたら人気者になりそうな人',
+    '一番ゲームが上手そうな人','カラオケで一番うまそうな人','カラオケでマイクを離さなそうな人','一番声が大きい人','一番よくしゃべる人','LINEの返信が遅そうな人','スマホの充電が常に赤そうな人','SNSをやりすぎている人',
+    '一番ケチそうな人','おごってくれそうな人','割り勘で細かそうな人','ダイエットが続かなそうな人','よく食べそうな人','筋トレしていそうな人','サウナにハマっていそうな人','ラーメンの替え玉を頼みそうな人',
+    '一番ひとり暮らしが似合う人','親に電話していなさそうな人','一番の苦労人','実は一番度胸がある人','実は一番ナルシストな人','一番天然な人','一番マイペースな人','一番ツッコミがうまそうな人',
+    'この後二軒目に誘いそうな人','ここで帰りそうな人','いつの間にか消えていそうな人','店員さんに優しそうな人','トイレが長そうな人','写真写りが一番いい人','写真を撮るのが一番うまそうな人','一番うそつきな人'
+  ];
+  var MODES=[
+    {k:'n',w:70,m:'一番指された人が飲む',s:'同数なら、全員で乾杯。'},
+    {k:'t',w:15,m:'連帯責任',s:'一番指された人と、その人を指した人、全員飲む。'},
+    {k:'r',w:15,m:'逆指名',s:'一人も指されなかった人が飲む。全員が指されていたら、全員で乾杯。'}
+  ];
+  var deck=[],mode=MODES[0],phase='rule',topic='';
+  function nextTopic(){if(!deck.length)deck=shuffle(TOPICS.slice());return deck.pop();}
+  function pickMode(){var r=Math.random()*100,a=0;for(var i=0;i<MODES.length;i++){a+=MODES[i].w;if(r<a)return MODES[i];}return MODES[0];}
+  function show(id){['s-rule','s-game'].forEach(function(s){$(s).classList.toggle('active',s===id);});}
+  function spin(){
+    ensureAudio();clearAll();phase='spin';
+    mode=pickMode();topic=nextTopic();
+    show('s-game');$('rowBtns').innerHTML='';
+    var poster=$('poster');poster.classList.remove('land');
+    $('seal').className='seal';$('note').textContent='';
+    var rb=$('rulebox');rb.className='rulebox';rb.querySelector('.m').textContent='';rb.querySelector('.s').textContent='';
+    var N=24,H=78,items=[];
+    for(var i=0;i<N-1;i++)items.push(TOPICS[Math.floor(Math.random()*TOPICS.length)]);
+    items.push(topic);
+    var inner=$('reelin');inner.innerHTML='';
+    items.forEach(function(t){var d=document.createElement('div');d.textContent=t;inner.appendChild(d);});
+    var total=(N-1)*H,dur=2500,t0=performance.now(),last=-1;
+    (function frame(now){
+      var p=Math.min((now-t0)/dur,1),e=1-Math.pow(1-p,3.2),y=total*e;
+      inner.style.transform='translateY(-'+y+'px)';
+      var idx=Math.floor((y+H/2)/H);
+      if(idx!==last){last=idx;noise(.02,.12,2600);tone(1200,.015,'square',.03);}
+      if(p<1)st.raf=requestAnimationFrame(frame);
+      else{
+        poster.classList.add('land');
+        tone(150,.2,'sine',.35,70);noise(.12,.3,700);vib([40]);
+        later(announce,500);
+      }
+    })(t0);
+  }
+  function announce(){
+    $('note').textContent='※ 自分を指してもよい';
+    $('seal').className='seal in';
+    tone(110,.25,'square',.2,60);noise(.1,.5,400);vib([70]);
+    later(function(){
+      var rb=$('rulebox');rb.querySelector('.m').textContent=mode.m;rb.querySelector('.s').textContent=mode.s;rb.className='rulebox in';
+      tone(330,.12,'triangle',.18);later(function(){tone(495,.2,'triangle',.18);},110);
+      $('rowBtns').innerHTML='<button class="btn-sub" id="reBtn" type="button">手配書変更</button><button class="btn-primary" id="goBtn" type="button">指せ!</button>';
+      $('reBtn').addEventListener('click',spin);$('goBtn').addEventListener('click',countdown);
+      phase='ready';
+    },450);
+  }
+  function countdown(){
+    ensureAudio();phase='count';$('rowBtns').innerHTML='';
+    var c=$('count'),n=$('cn');c.className='count on';
+    ['3','2','1'].forEach(function(v,i){
+      later(function(){n.className='n';void n.offsetWidth;n.textContent=v;tone(520+i*70,.14,'triangle',.28);noise(.04,.25,3000);vib([25]);},i*850);
+    });
+    later(function(){
+      c.className='count on go'+(mode.k!=='n'?' alt':'');
+      n.className='n go';n.textContent='指せ!';
+      tone(660,.3,'square',.22);tone(330,.6,'sawtooth',.2,165);noise(.25,.7,1800);vib([220]);
+    },2550);
+    later(function(){
+      c.className='count';phase='ready';
+      $('rowBtns').innerHTML='<button class="btn-primary" id="nxBtn" type="button">次の手配書</button>';
+      $('nxBtn').addEventListener('click',spin);
+    },4300);
+  }
+  $('mainBtn').addEventListener('click',function(){ensureAudio();if(phase==='rule')spin();});
+  $('muteBtn').addEventListener('click',function(){st.muted=!st.muted;this.textContent=st.muted?'音 OFF':'音 ON';if(!st.muted)ensureAudio();});
+})();
+</script>
+</body>
+</html>

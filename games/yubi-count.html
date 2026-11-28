@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>指ルーレット</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{--bg-base:#0F1012;--bg-surface:#191B20;--line:#31353D;--text:#F2F1ED;--text-muted:#8B8E97;--accent:#59C28A;}
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg-base);color:var(--text);font-family:'Zen Kaku Gothic New',sans-serif;min-height:100vh;display:flex;justify-content:center;-webkit-tap-highlight-color:transparent;overflow:hidden;}
+  #app{width:100%;max-width:460px;min-height:100vh;display:flex;flex-direction:column;position:relative;padding:24px 20px 120px;}
+  .btn-mute{position:absolute;top:22px;right:20px;z-index:5;background:var(--bg-surface);border:1px solid var(--line);color:var(--text-muted);font-size:11px;font-weight:700;padding:6px 12px;border-radius:999px;font-family:inherit;cursor:pointer;}
+  .eyebrow{color:var(--text-muted);font-size:12px;letter-spacing:.04em;margin-bottom:6px;}
+  .title{font-size:22px;font-weight:900;}
+  .screen{display:none;flex-direction:column;flex:1;animation:fadeIn .3s ease;}
+  .screen.active{display:flex;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .rule{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;font-size:15px;line-height:1.9;color:#D5D4CF;}
+  .rule b{color:var(--text);}
+  .rule .big{font-size:28px;font-weight:900;color:var(--text);line-height:1.5;}
+
+  .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;}
+  .lbl{color:var(--text-muted);font-size:12.5px;letter-spacing:.14em;}
+  .reel{width:100%;height:112px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;position:relative;background:linear-gradient(var(--bg-surface),var(--bg-base) 50%,var(--bg-surface));}
+  .reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:32px;z-index:2;pointer-events:none;}
+  .reel::before{top:0;background:linear-gradient(var(--bg-base),transparent);}
+  .reel::after{bottom:0;background:linear-gradient(transparent,var(--bg-base));}
+  .reelin{position:absolute;left:0;right:0;top:0;will-change:transform;}
+  .reelin div{height:112px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;line-height:1.35;padding:0 14px;}
+  .reel.land .reelin div:last-child{animation:land .5s cubic-bezier(.2,1.8,.4,1);}
+  @keyframes land{from{transform:scale(1.25);}to{transform:scale(1);}}
+  .dirbox{display:flex;align-items:center;justify-content:center;gap:14px;font-size:24px;font-weight:900;height:48px;}
+  .dirbox .arr{font-size:34px;color:var(--accent);display:inline-block;}
+  .dirbox.left .arr{transform:scaleX(-1);}
+  .dirbox.in{animation:stampIn .4s cubic-bezier(.2,1.7,.4,1) both;}
+  @keyframes stampIn{from{transform:scale(1.8);opacity:0;}to{transform:none;opacity:1;}}
+  .hint{color:var(--text-muted);font-size:13.5px;line-height:1.8;min-height:50px;}
+
+  /* 合計入力 */
+  .entry{display:none;flex-direction:column;align-items:center;gap:18px;width:100%;}
+  .entry.on{display:flex;}
+  .stepper{display:flex;align-items:center;justify-content:center;gap:22px;}
+  .stepper button{width:72px;height:72px;border-radius:50%;background:var(--bg-surface);border:1px solid var(--line);color:var(--text);font-size:34px;font-weight:700;}
+  .stepper button:active{background:#262a31;}
+  .stepper .v{min-width:120px;font-size:96px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;}
+
+  /* 数え上げ */
+  .counter{display:none;flex-direction:column;align-items:center;gap:20px;width:100%;}
+  .counter.on{display:flex;}
+  .counter .n{font-size:170px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;}
+  .counter .n.pop{animation:cnt .3s cubic-bezier(.2,1.6,.4,1);}
+  @keyframes cnt{from{transform:scale(1.35);opacity:.4;}to{transform:none;opacity:1;}}
+  .counter .n.fin{color:var(--accent);animation:fin .6s cubic-bezier(.2,1.8,.4,1);}
+  @keyframes fin{0%{transform:scale(2);opacity:0;}100%{transform:scale(1);opacity:1;}}
+  .dots{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:300px;min-height:14px;}
+  .dots i{width:10px;height:10px;border-radius:50%;background:#2b2f37;transition:background .15s;}
+  .dots i.on{background:#cfcdc6;}
+  .dots i.last{background:var(--accent);box-shadow:0 0 10px var(--accent);}
+  .final{display:none;flex-direction:column;align-items:center;gap:8px;}
+  .final.on{display:flex;}
+  .final .m{font-size:28px;font-weight:900;line-height:1.5;}
+  .final .s{color:var(--text-muted);font-size:13.5px;line-height:1.8;}
+  .final.on .m{animation:rise .6s .2s both cubic-bezier(.2,1.4,.4,1);}
+  .final.on .s{animation:rise .6s .5s both ease-out;}
+  @keyframes rise{from{opacity:0;transform:translateY(16px) scale(.92);}to{opacity:1;transform:none;}}
+
+  .count{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(15,16,18,.95);flex-direction:column;gap:6px;}
+  .count.on{display:flex;}
+  .count .n{font-size:190px;font-weight:900;line-height:1;animation:cn .55s cubic-bezier(.2,1.5,.4,1) both;}
+  .count .n.go{font-size:84px;color:#0F1012;letter-spacing:.04em;animation:goIn .3s cubic-bezier(.2,1.7,.4,1) both;}
+  .count .sub{font-size:14px;color:var(--text-muted);height:22px;}
+  @keyframes cn{from{transform:scale(1.9);opacity:0;}to{transform:scale(1);opacity:1;}}
+  @keyframes goIn{from{transform:scale(2.6);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .count.go{background:#59C28A;animation:goShake .45s ease-out;}
+  .count.go .sub{color:#0F1012;}
+  @keyframes goShake{0%,100%{transform:translate(0);}20%{transform:translate(-8px,5px);}40%{transform:translate(7px,-5px);}60%{transform:translate(-4px,-4px);}}
+  .flash{position:fixed;inset:0;z-index:35;background:#fff;opacity:0;pointer-events:none;}
+  .flash.on{animation:fl .6s ease-out;}
+  @keyframes fl{0%{opacity:.85;}100%{opacity:0;}}
+
+  .bottombar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:460px;z-index:10;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg-base) 62%,transparent);}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .btn-primary{width:100%;background:var(--text);color:#0F1012;border-radius:14px;padding:16px;font-size:15.5px;font-weight:900;}
+</style>
+</head>
+<body>
+<div id="app">
+  <button class="btn-mute" id="muteBtn" type="button">音 ON</button>
+
+  <div class="screen active" id="s-rule">
+    <div class="eyebrow">FINGER COUNT</div>
+    <div class="title">指ルーレット</div>
+    <div class="rule">
+      <div class="big">指の合計で、<br>誰が飲むか決まる。</div>
+      <div>画面が<b>スタート役の人</b>と<b>回る向き</b>を決める。<br>
+      <b>「せーの!」</b>で全員が片手の指を0〜5本、同時に出す。<br>
+      出た指の<b>合計</b>を数えて、画面に入力する。<br>
+      <b>スタート役の人を「1」として、その向きに合計の数まで数えていく。</b>画面のカウントに合わせて、順番に指をさしていくだけ。<br>
+      最後に当たった人が飲む。自分に回ってくることもある。</div>
+    </div>
+  </div>
+
+  <div class="screen" id="s-game">
+    <div class="stage">
+      <div id="p1" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:24px;">
+        <div class="lbl">スタート役</div>
+        <div class="reel" id="reel"><div class="reelin" id="reelin"></div></div>
+        <div class="dirbox" id="dirbox"></div>
+        <div class="hint" id="hint"></div>
+      </div>
+
+      <div class="entry" id="entry">
+        <div class="lbl">指の合計</div>
+        <div class="stepper">
+          <button type="button" id="minus">−</button>
+          <div class="v" id="val">10</div>
+          <button type="button" id="plus">＋</button>
+        </div>
+        <div class="hint">みんなの指の合計を入れる(1〜40)</div>
+      </div>
+
+      <div class="counter" id="counter">
+        <div class="lbl" id="cdir"></div>
+        <div class="n" id="cnum">1</div>
+        <div class="dots" id="dots"></div>
+        <div class="final" id="final"><div class="m">いま指をさされた人が、<br>飲む。</div><div class="s">全員、カウントに合わせて<br>スタート役から指をさしていく。</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="count" id="count"><div class="n" id="cn"></div><div class="sub" id="csub"></div></div>
+<div class="flash" id="flash"></div>
+
+<div class="bottombar" id="bar">
+  <button class="btn-primary" id="mainBtn" type="button">スタート役を決める</button>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var st={phase:'rule',muted:false,ac:null,noise:null,timers:[],raf:0,dir:1,total:10};
+
+  var STARTS=[
+    '今日いちばん最初に店に着いた人','今日いちばん最後に店に着いた人','いちばん最年長の人','いちばん最年少の人','背がいちばん高い人','髪がいちばん短い人',
+    '次に誕生日が来る人','直近で誕生日だった人','家がいちばん遠い人','家がいちばん近い人','名前の文字数が多い人','今日いちばん笑った人',
+    '腕時計をしている人(いなければ最年少)','メガネをかけている人(複数なら左端)','黒い服を着ている人','靴のサイズが大きい人','ビールを飲んでいる人','今日いちばん早起きした人',
+    'スマホの充電が少ない人','最後に乾杯の音頭をとった人'
+  ];
+
+  function ensureAudio(){
+    if(!st.ac){var AC=window.AudioContext||window.webkitAudioContext;if(AC){try{st.ac=new AC();}catch(e){}}}
+    if(st.ac&&st.ac.state==='suspended')st.ac.resume();
+    if(st.ac&&!st.noise){var n=st.ac.sampleRate*.6,b=st.ac.createBuffer(1,n,st.ac.sampleRate),d=b.getChannelData(0);for(var i=0;i<n;i++)d[i]=Math.random()*2-1;st.noise=b;}
+  }
+  function tone(f,dur,type,vol,slide){
+    if(st.muted||!st.ac)return;var t=st.ac.currentTime;
+    var o=st.ac.createOscillator(),g=st.ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+    if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol||.15,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g);g.connect(st.ac.destination);o.start(t);o.stop(t+dur+.02);
+  }
+  function noise(dur,vol,freq){
+    if(st.muted||!st.ac||!st.noise)return;var t=st.ac.currentTime;
+    var s=st.ac.createBufferSource();s.buffer=st.noise;
+    var f=st.ac.createBiquadFilter();f.type='bandpass';f.frequency.value=freq||2000;f.Q.value=.7;
+    var g=st.ac.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    s.connect(f);f.connect(g);g.connect(st.ac.destination);s.start(t);s.stop(t+dur+.02);
+  }
+  function vib(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
+  function later(fn,ms){var id=setTimeout(fn,ms);st.timers.push(id);return id;}
+  function clearAll(){st.timers.forEach(clearTimeout);st.timers=[];cancelAnimationFrame(st.raf);}
+  function setBtn(label,fn){var b=$('mainBtn');var nb=b.cloneNode(true);nb.textContent=label;b.parentNode.replaceChild(nb,b);nb.addEventListener('click',function(){ensureAudio();fn();});$('bar').style.display=label?'':'none';}
+
+  // ---- 1) スタート役リール ----
+  function pick(){
+    clearAll();ensureAudio();st.phase='spin';
+    $('s-rule').classList.remove('active');$('s-game').classList.add('active');
+    $('p1').style.display='flex';$('entry').classList.remove('on');$('counter').classList.remove('on');
+    $('bar').style.display='none';
+    st.dir=Math.random()<.5?1:-1;
+    var target=STARTS[Math.floor(Math.random()*STARTS.length)];
+    var N=24,items=[];
+    for(var i=0;i<N-1;i++)items.push(STARTS[Math.floor(Math.random()*STARTS.length)]);
+    items.push(target);
+    var inner=$('reelin');inner.innerHTML='';
+    items.forEach(function(t){var d=document.createElement('div');d.textContent=t;inner.appendChild(d);});
+    var reel=$('reel');reel.classList.remove('land');
+    var db=$('dirbox');db.className='dirbox';db.innerHTML='';$('hint').textContent='';
+    var H=112,total=(N-1)*H,dur=2500,t0=performance.now(),last=-1;
+    inner.style.transform='translateY(0)';
+    (function frame(now){
+      var p=Math.min((now-t0)/dur,1),e=1-Math.pow(1-p,3.2),y=total*e;
+      inner.style.transform='translateY(-'+y+'px)';
+      var idx=Math.floor((y+H/2)/H);
+      if(idx!==last){last=idx;tone(900+Math.random()*60,.025,'square',.05);}
+      if(p<1)st.raf=requestAnimationFrame(frame);
+      else{
+        reel.classList.add('land');tone(180,.2,'sine',.3,90);tone(540,.1,'triangle',.14);vib([40]);
+        later(showDir,600);
+      }
+    })(t0);
+  }
+  function showDir(){
+    var db=$('dirbox');
+    db.className='dirbox in'+(st.dir<0?' left':'');
+    db.innerHTML='<span class="arr">➜</span><span>'+(st.dir>0?'右回り':'左回り')+'</span>';
+    tone(330,.12,'triangle',.2);later(function(){tone(495,.2,'triangle',.2);},110);vib([50]);
+    $('hint').innerHTML='ここから'+(st.dir>0?'右':'左')+'へ数える。<br>準備ができたら、せーの。';
+    st.phase='dirReady';
+    setBtn('せーの!',countdown);
+  }
+
+  // ---- 2) せーの ----
+  function countdown(){
+    st.phase='count';$('bar').style.display='none';
+    var c=$('count'),n=$('cn'),sub=$('csub');
+    c.className='count on';sub.textContent='片手の指を 0〜5本 出す';
+    ['3','2','1'].forEach(function(v,i){
+      later(function(){n.className='n';void n.offsetWidth;n.textContent=v;n.className='n';tone(520+i*70,.14,'triangle',.28);noise(.04,.25,3000);vib([25]);},i*750);
+    });
+    later(function(){
+      c.className='count on go';n.className='n go';n.textContent='出して!';sub.textContent='そのまま、指を数える';
+      tone(784,.35,'square',.22);tone(392,.6,'sawtooth',.2,196);noise(.3,.7,1500);vib([220]);
+    },2250);
+    later(function(){
+      c.className='count';
+      $('p1').style.display='none';$('entry').classList.add('on');
+      st.total=10;$('val').textContent=st.total;st.phase='entry';
+      setBtn('数え始める',countUp);
+    },3900);
+  }
+  function step(d){
+    st.total=Math.max(1,Math.min(40,st.total+d));$('val').textContent=st.total;tone(700+st.total*8,.04,'square',.08);
+  }
+  $('minus').addEventListener('click',function(){ensureAudio();step(-1);});
+  $('plus').addEventListener('click',function(){ensureAudio();step(1);});
+
+  // ---- 3) 数え上げ ----
+  function countUp(){
+    clearAll();st.phase='counting';$('bar').style.display='none';
+    $('entry').classList.remove('on');$('counter').classList.add('on');
+    $('final').classList.remove('on');
+    $('cdir').textContent=(st.dir>0?'右回り':'左回り')+' で スタート役から';
+    var dots=$('dots');dots.innerHTML='';
+    var T=st.total;
+    for(var i=0;i<T;i++){var d=document.createElement('i');dots.appendChild(d);}
+    var num=$('cnum');num.className='n';
+    var i=0;
+    function beat(){
+      i++;
+      var isLast=(i===T);
+      num.textContent=i;
+      num.className='n';void num.offsetWidth;num.className=isLast?'n fin':'n pop';
+      var dd=dots.children[i-1];dd.className=isLast?'last':'on';
+      if(isLast){
+        tone(98,.9,'sine',.5,60);tone(392,.5,'triangle',.25);tone(588,.6,'triangle',.18);noise(.4,.6,1200);vib([300]);
+        var f=$('flash');f.className='flash';void f.offsetWidth;f.className='flash on';
+        later(function(){
+          $('final').classList.add('on');
+          st.phase='done';setBtn('もう一回',pick);
+        },900);
+        return;
+      }
+      tone(i%2?660:560,.08,'triangle',.2);noise(.03,.15,4000);
+      // 一定のテンポ。ラスト3つは減速して溜める
+      var left=T-i,iv=520;
+      if(left<=3)iv=520+(4-left)*170;
+      later(beat,iv);
+    }
+    later(beat,500);
+  }
+
+  $('mainBtn').addEventListener('click',function(){ensureAudio();pick();});
+  $('muteBtn').addEventListener('click',function(){st.muted=!st.muted;this.textContent=st.muted?'音 OFF':'音 ON';if(!st.muted)ensureAudio();});
+})();
+</script>
+</body>
+</html>

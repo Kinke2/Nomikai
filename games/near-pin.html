@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>ニアピン</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Oswald:wght@600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;font-family:'Zen Kaku Gothic New',sans-serif;background:#0e0f10;color:#eae6dc}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+ background:radial-gradient(90% 50% at 50% 30%,#23262a,#0e0f10 75%)}
+.frame{width:min(100%,460px);background:#1a1b1d;border-radius:10px;padding:10px;box-shadow:inset 0 0 0 2px #2c2e31,0 14px 30px rgba(0,0,0,.5);position:relative}
+.frame::before,.frame::after{content:"";position:absolute;top:8px;width:8px;height:8px;border-radius:50%;background:#3b3d40;box-shadow:inset 0 1px 1px #000}
+.frame::before{left:8px}.frame::after{right:8px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:2px 14px 8px;font-weight:900;font-size:12px;letter-spacing:.2em;color:#a8a294}
+.top .ttl{font-family:'Dela Gothic One';font-size:20px;letter-spacing:.18em;color:#f2c94c}
+.cat{display:inline-block;background:#f2c94c;color:#16130a;font-weight:900;font-size:12px;letter-spacing:.12em;padding:3px 9px;border-radius:2px}
+/* 質問の板 */
+#q{min-height:118px;display:flex;align-items:center;justify-content:center;text-align:center;padding:14px 10px;font-weight:900;font-size:clamp(20px,6.2vw,27px);line-height:1.45;letter-spacing:.03em;background:#111214;border-radius:4px;box-shadow:inset 0 2px 6px rgba(0,0,0,.8)}
+#q .ch{display:inline-block}
+#q .ch.f{animation:chf .07s linear}
+@keyframes chf{50%{transform:scaleY(.15)}}
+#q .dim{color:#55585c;font-size:15px;letter-spacing:.1em}
+/* パタパタ表示 */
+.flaps{display:flex;justify-content:center;align-items:flex-end;gap:5px;margin-top:10px;min-height:96px}
+.fl{position:relative;width:min(13vw,56px);height:min(19vw,84px);background:#1f2023;border-radius:5px;color:#f4f1e8;font-family:'Oswald',sans-serif;font-size:min(14.5vw,64px);line-height:min(19vw,84px);text-align:center;overflow:hidden;
+ box-shadow:inset 0 0 0 1px #000,0 3px 0 #000}
+.fl::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#000;opacity:.85}
+.fl::before{content:"";position:absolute;left:0;right:0;top:0;height:50%;background:linear-gradient(rgba(255,255,255,.05),rgba(255,255,255,0))}
+.fl.f{animation:flip .06s linear}
+@keyframes flip{0%{transform:scaleY(1)}50%{transform:scaleY(.2)}100%{transform:scaleY(1)}}
+.fl.sep{width:auto;min-width:14px;background:none;box-shadow:none;font-size:min(11vw,48px)}
+.fl.sep::after,.fl.sep::before{display:none}
+.fl.hit{color:#f2c94c}
+.unit{font-weight:900;font-size:18px;padding-bottom:10px;margin-left:4px;color:#d9d3c4}
+.src{min-height:18px;text-align:center;font-size:11px;color:#8d887c;margin-top:6px;line-height:1.5}
+/* 判定札 */
+#rule{width:min(100%,460px);perspective:700px;height:76px}
+#rule .card{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.4,.5,1)}
+#rule .card.open{transform:rotateX(180deg)}
+#rule .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#rule .back{background:repeating-linear-gradient(45deg,#2a2c2f 0 8px,#232528 8px 16px);box-shadow:inset 0 0 0 2px #3a3c40;font-family:'Dela Gothic One';color:#55585c;letter-spacing:.3em;font-size:16px}
+#rule .front{transform:rotateX(180deg);background:#efe7d3;color:#1a1408;box-shadow:inset 0 0 0 2px #1a1408,inset 0 0 0 5px #efe7d3,inset 0 0 0 6px #c23a2b}
+#rule .front b{font-family:'Dela Gothic One';font-weight:400;font-size:clamp(20px,6.4vw,26px);letter-spacing:.06em}
+#rule .front small{font-weight:900;font-size:12px;color:#5a4a33}
+#rule .front.rev b{color:#c23a2b}
+/* 秒読み */
+#mid{position:relative;flex:1;width:min(100%,460px);display:flex;align-items:center;justify-content:center;min-height:90px}
+#ring{width:92px;height:92px;display:none}
+#ring.on{display:block}
+#ring circle{fill:none;stroke-width:7}
+#ring .bg{stroke:#2a2c2f}#ring .fg{stroke:#f2c94c;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%}
+#ringN{position:absolute;font-family:'Oswald';font-size:34px;color:#f4f1e8}
+#say{position:absolute;font-family:'Dela Gothic One';font-size:clamp(40px,14vw,64px);letter-spacing:.06em;color:#f4f1e8;opacity:0}
+#say.go{animation:slam .5s cubic-bezier(.2,1.6,.4,1) forwards}
+#say.red{color:#ff5a46}
+@keyframes slam{from{transform:scale(2.6);opacity:0}to{transform:scale(1);opacity:1}}
+#msg{position:absolute;font-weight:900;font-size:14px;color:#bdb6a6;text-align:center;line-height:1.7}
+.row{display:flex;gap:8px;width:min(100%,460px)}
+.btn{flex:1;font-family:'Dela Gothic One';font-size:18px;letter-spacing:.12em;border:0;border-radius:10px;padding:14px 0;cursor:pointer;background:#f2c94c;color:#16130a;box-shadow:0 5px 0 #7a5f12}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #7a5f12}
+.btn:disabled{opacity:.35}
+.btn.sub{flex:.5;background:#26282b;color:#cfc8b8;box-shadow:0 5px 0 #0a0a0b;font-family:'Zen Kaku Gothic New';font-weight:900;font-size:13px;letter-spacing:.04em}
+.foot{font-size:11.5px;color:#8d887c;text-align:center;line-height:1.6}
+#app.reach::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(60% 40% at 50% 28%,transparent 40%,rgba(0,0,0,.75));z-index:3;animation:vin .4s}
+@keyframes vin{from{opacity:0}}
+#app.reach .frame{z-index:4}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#fff;z-index:9}
+#flash.go{animation:fl2 .6s ease-out}
+@keyframes fl2{0%{opacity:.7}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div class="frame">
+  <div class="top"><span class="ttl">ニアピン</span><span id="no">第 0 問</span></div>
+  <div id="q"><span class="dim">「お題を引く」で問題が出る</span></div>
+  <div class="flaps" id="flaps"></div>
+  <div class="src" id="src"></div>
+ </div>
+ <div id="rule"><div class="card" id="rcard"><div class="face back">判定</div><div class="face front" id="rfront"><b id="rT"></b><small id="rS"></small></div></div></div>
+ <div id="mid"><svg id="ring" viewBox="0 0 92 92"><circle class="bg" cx="46" cy="46" r="40"/><circle class="fg" id="ringFg" cx="46" cy="46" r="40"/></svg><span id="ringN"></span><div id="say"></div><div id="msg">全員で数字を言い合い、<br>答えに近いかどうかで飲む人が決まる</div></div>
+ <div class="row"><button class="btn sub" id="bSkip" type="button" disabled>問題を変える</button><button class="btn" id="bMain" type="button">お題を引く</button></div>
+ <div class="foot">ぴったりの人がいたら、判定に関係なく その人以外が全員飲む。</div>
+</div>
+<div id="flash"></div>
+<script>
+/* ===== 乱数 ===== */
+function rand(){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}
+const FAST=location.search.indexOf('fast')>=0;
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,FAST?ms/8:ms));
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+/* ===== 音 ===== */
+let AC;function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type,v,delay,f2){const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime+(delay||0);o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d,v,fq,type,delay){const a=ac(),n=Math.floor(a.sampleRate*d),b=a.createBuffer(1,n,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*(1-i/n);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime+(delay||0);s.buffer=b;f.type=type||'bandpass';f.frequency.value=fq||1000;g.gain.value=v;s.connect(f).connect(g).connect(a.destination);s.start(t)}
+let lastT=0;const flapSnd=()=>{const n=performance.now();if(n-lastT<22)return;lastT=n;noise(.018,.22,3200,'highpass');tone(1200,.012,'square',.02)};
+const clunk=()=>{tone(160,.09,'square',.08,0,90);noise(.05,.35,1500)};
+const tick=()=>tone(1500,.03,'square',.05);
+const taiko=(d)=>{tone(105,.28,'sine',.7,d||0,52);noise(.12,.45,380,'lowpass',d||0)};
+const big=()=>{taiko();tone(784,.25,'square',.06,.02);tone(1175,.4,'square',.05,.1)};
+let beatT=null;function heartbeat(on,ms){clearInterval(beatT);if(on){const b=()=>{tone(58,.12,'sine',.5);tone(52,.12,'sine',.4,.15)};b();beatT=setInterval(b,ms||520)}}
+
+/* ===== 問題(答えは公表値。src に出典の種類を表示) ===== */
+const Q=[
+ ['山','富士山の標高は?','3776','m','国土地理院'],
+ ['山','エベレストの標高は?','8849','m','2020年 中国・ネパール共同発表(8848.86m)'],
+ ['建物','東京スカイツリーの高さは?','634','m','東武タワースカイツリー'],
+ ['建物','東京タワーの高さは?','333','m','日本電波塔'],
+ ['建物','東京ドームの建築面積は?','46755','㎡','東京ドーム'],
+ ['建物','奈良の大仏(盧舎那仏)の像の高さは?','14.98','m','東大寺(約15m)'],
+ ['建物','甲子園球場の中堅(センター)までの距離は?','118','m','阪神甲子園球場'],
+ ['地理','日本で一番長い川、信濃川の長さは?','367','km','国土交通省'],
+ ['地理','琵琶湖の面積は?','669','k㎡','国土地理院(669.26k㎡)'],
+ ['地理','日本の島の数は?(2023年の数え直し)','14125','島','国土地理院 2023年'],
+ ['地理','日本の国土面積は?','377975','k㎡','国土地理院'],
+ ['地理','山手線の駅の数は?','30','駅','JR東日本(2020年 高輪ゲートウェイ開業後)'],
+ ['地理','東海道新幹線 東京〜新大阪の営業キロは?','552.6','km','JR東海'],
+ ['宇宙','地球の赤道一周の長さは?','40075','km','赤道全周 約40,075km'],
+ ['宇宙','地球から月までの平均距離は?','384400','km','約38万4400km'],
+ ['宇宙','光が1秒で進む距離は?','299792','km','秒速 299,792.458km'],
+ ['からだ','大人の骨の数は?','206','本','一般的な数(個人差あり)'],
+ ['からだ','大人の歯の数は?(親知らず含む)','32','本','永久歯の本数'],
+ ['時間','平年の1年は何時間?','8760','時間','365日×24時間'],
+ ['時間','1日は何秒?','86400','秒','24×60×60'],
+ ['時間','日本の「国民の祝日」は1年に何日?','16','日','内閣府(2016年 山の日以降)'],
+ ['スポーツ','フルマラソンの距離は?','42.195','km','日本陸連'],
+ ['スポーツ','野球の塁間(ベースとベースの間)は?','27.431','m','公認野球規則'],
+ ['スポーツ','野球 投手板から本塁までの距離は?','18.44','m','公認野球規則'],
+ ['スポーツ','硬式野球ボールの縫い目の数は?','108','個','公認野球規則'],
+ ['スポーツ','バスケットボールのリングの高さは?','305','cm','FIBAルール'],
+ ['スポーツ','バレーボール男子のネットの高さは?','243','cm','国際ルール'],
+ ['スポーツ','卓球台の高さは?','76','cm','国際卓球連盟ルール'],
+ ['スポーツ','ゴルフのカップの直径は?','108','mm','ゴルフ規則'],
+ ['スポーツ','ボウリング ファウルラインから先頭のピンまでは?','18.29','m','60フィート'],
+ ['スポーツ','大相撲の土俵の直径は?','455','cm','15尺'],
+ ['スポーツ','テニスのネット中央の高さは?','91.4','cm','3フィート'],
+ ['遊び','囲碁盤の線の交点の数は?','361','個','19路×19路'],
+ ['遊び','将棋の駒は1人何枚で始まる?','20','枚','本将棋'],
+ ['遊び','トランプ(ジョーカー抜き)の数字を全部足すと?','364','','A=1、J=11、Q=12、K=13'],
+ ['遊び','ルービックキューブ(3×3)の色の付いたマスの数は?','54','マス','6面×9マス'],
+ ['遊び','ピアノの鍵盤の数は?','88','鍵','標準的なピアノ'],
+ ['遊び','サッカーボール(よくある柄)の五角形の数は?','12','枚','切頂二十面体'],
+ ['お酒','瓶ビールの大瓶の容量は?','633','ml','ビール大瓶'],
+ ['お酒','日本酒1升は何ml?','1800','ml','約1.8L'],
+ ['お金','500円玉(2021年からの新硬貨)の重さは?','7.1','g','財務省'],
+ ['お金','10円玉の直径は?','23.5','mm','財務省'],
+ ['お金','1万円札の横の長さは?','160','mm','国立印刷局'],
+ ['乗り物','東海道新幹線N700系(16両)の座席数は?','1323','席','JR東海'],
+ ['乗り物','東海道新幹線(東京〜新大阪)の最高速度は?','285','km/h','JR東海']
+];
+/* 判定の札(重み) */
+const RULES=[
+ {w:52,t:'一番遠い人が飲む',s:'答えから一番離れた数字を言った人'},
+ {w:16,t:'一番近い人が飲む',s:'逆。当てに行った人が損をする',rev:1},
+ {w:16,t:'答えより上の人が飲む',s:'大きく言った人全員',rev:1},
+ {w:16,t:'答えより下の人が飲む',s:'小さく言った人全員',rev:1}
+];
+let deck=[],no=0,cur=null,rule=null,phase='idle';
+function draw(){if(!deck.length){deck=Q.map((_,i)=>i);for(let i=deck.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}}return Q[deck.pop()]}
+function pickRule(){let r=rand()*RULES.reduce((s,x)=>s+x.w,0);return RULES.find(x=>(r-=x.w)<0)||RULES[0]}
+function fmt(s){const [a,b]=s.split('.');return a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b?'.'+b:'')}
+
+/* ===== 表示 ===== */
+const KANA='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789';
+async function flapQuestion(text){
+ const q0=$('q');q0.innerHTML='<div></div>';const q=q0.firstChild;
+ const spans=[...text].map(c=>{const s=document.createElement('span');s.className='ch';s.textContent=c===' '?' ':KANA[Math.floor(Math.random()*KANA.length)];q.appendChild(s);return s});
+ const ends=spans.map((_,i)=>4+i*1.2+Math.random()*3|0);
+ for(let k=0;k<=Math.max(...ends);k++){
+  spans.forEach((s,i)=>{if(k<ends[i]){s.textContent=KANA[Math.floor(Math.random()*KANA.length)];s.classList.remove('f');void s.offsetWidth;s.classList.add('f')}else if(k===ends[i]){s.textContent=text[i];s.classList.remove('f')}});
+  flapSnd();await sleep(45);
+ }
+}
+function blankFlaps(n){
+ $('flaps').innerHTML='';
+ for(let i=0;i<n;i++){const d=document.createElement('div');d.className='fl';d.textContent='';$('flaps').appendChild(d)}
+}
+async function revealAnswer(){
+ const s=fmt(cur[2]),chars=[...s];
+ const box=$('flaps');box.innerHTML='';
+ const cells=chars.map(c=>{const d=document.createElement('div');d.className=/\d/.test(c)?'fl':'fl sep';d.textContent=/\d/.test(c)?'0':c;box.appendChild(d);return d});
+ if(cur[3]){const u=document.createElement('span');u.className='unit';u.textContent=cur[3];box.appendChild(u)}
+ const digitIdx=cells.map((c,i)=>c.classList.contains('sep')?-1:i).filter(i=>i>=0);
+ const lastIdx=digitIdx[digitIdx.length-1];
+ /* 上の桁から順に止める。最後の桁だけ溜める */
+ const spinning=new Set(digitIdx);let stopAt={};
+ digitIdx.forEach((i,k)=>stopAt[i]=10+k*7);
+ if(digitIdx.length>1)stopAt[lastIdx]=10+(digitIdx.length-1)*7+20;
+ let k=0;
+ while(spinning.size){
+  for(const i of [...spinning]){
+   if(k>=stopAt[i]){cells[i].textContent=chars[i];cells[i].classList.add('hit');spinning.delete(i);clunk();vib(15);
+    if(spinning.size===1&&digitIdx.length>1){$('app').classList.add('reach');heartbeat(true,460)}}
+   else{cells[i].textContent=String((+cells[i].textContent+1)%10);cells[i].classList.remove('f');void cells[i].offsetWidth;cells[i].classList.add('f')}
+  }
+  flapSnd();
+  const slowLast=spinning.size===1&&digitIdx.length>1;
+  await sleep(slowLast?60+ (k-(stopAt[lastIdx]-20))*9:55);
+  k++;
+ }
+ heartbeat(false);$('app').classList.remove('reach');
+ big();const f=$('flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');vib([40,40,90]);
+ $('src').textContent='出典: '+cur[4];
+}
+async function countdown(sec){
+ const ring=$('ring'),fg=$('ringFg'),n=$('ringN'),L=2*Math.PI*40;
+ ring.classList.add('on');fg.style.strokeDasharray=L;$('msg').textContent='';
+ const T=FAST?sec*120:sec*1000,t0=performance.now();let lastS=-1;
+ await new Promise(res=>{(function f(now){const e=Math.min(1,(now-t0)/T);fg.style.strokeDashoffset=L*e;const s=Math.ceil(sec*(1-e));if(s!==lastS){lastS=s;n.textContent=s;if(s>0)(s<=3?tone(990,.06,'square',.07):tick())}if(e<1)requestAnimationFrame(f);else res()})(t0)});
+ ring.classList.remove('on');n.textContent='';
+}
+async function say(txt,red){const s=$('say');s.textContent=txt;s.className='';void s.offsetWidth;s.className='go'+(red?' red':'')}
+
+/* ===== 進行 ===== */
+async function nextQ(){
+ phase='busy';$('bMain').disabled=true;$('bSkip').disabled=true;
+ $('rcard').classList.remove('open');$('src').textContent='';$('say').className='';$('msg').textContent='';
+ cur=draw();no++;$('no').innerHTML=`第 ${no} 問 <span class="cat">${cur[0]}</span>`;
+ blankFlaps(Math.min(6,fmt(cur[2]).length));
+ await flapQuestion(cur[1]+(cur[3]?`(単位:${cur[3]})`:''));
+ await sleep(350);
+ rule=pickRule();
+ $('rT').textContent=rule.t;$('rS').textContent=rule.s;$('rfront').classList.toggle('rev',!!rule.rev);
+ $('rcard').classList.add('open');clunk();taiko(.05);vib(30);
+ await sleep(700);
+ $('msg').innerHTML='考える時間';await sleep(500);
+ await countdown(10);
+ for(const t of ['3','2','1']){say(t);taiko();await sleep(520)}
+ say('せーの!',true);big();vib([50,30,50]);
+ await sleep(900);
+ $('msg').innerHTML='';$('bMain').textContent='答え';$('bMain').disabled=false;$('bSkip').disabled=false;phase='answer';
+}
+async function showAnswer(){
+ phase='busy';$('bMain').disabled=true;$('bSkip').disabled=true;$('say').className='';
+ await revealAnswer();
+ $('msg').innerHTML=`<b style="color:#f2c94c">${rule.t}</b>`;
+ $('bMain').textContent='次のお題';$('bMain').disabled=false;$('bSkip').disabled=true;phase='done';
+}
+$('bMain').addEventListener('click',()=>{ac();if(phase==='idle'||phase==='done')nextQ();else if(phase==='answer')showAnswer()});
+$('bSkip').addEventListener('click',()=>{if(phase==='answer'){no--;nextQ()}});
+let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});wake();
+blankFlaps(4);
+</script>
+</body>
+</html>
