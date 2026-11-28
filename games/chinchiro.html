@@ -73,14 +73,12 @@ header{position:relative;width:min(100%,460px);display:flex;justify-content:spac
 </head>
 <body>
 <div id="app">
- <header><div class="ttl">チンチロ</div><div class="turn"><span id="tNo"><b>1</b> 番手</span><br><span id="tThrow">1投目</span><span class="pips" id="pips"><i></i><i></i><i></i></span></div></header>
+ <header><div class="ttl">チンチロ</div><div class="turn"><span id="tNo"></span><span id="tThrow">1投目</span><span class="pips" id="pips"><i></i><i></i><i></i></span></div></header>
  <div id="stageWrap"><canvas id="cv"></canvas></div>
  <div id="res"><span class="sub">サイコロの近くをドラッグして丼へ。<br>丼からはみ出すとチョンボ</span></div>
- <div id="hist"></div>
- <div class="row"><button class="btn ghost" id="bNew" type="button">最初から</button><button class="btn sub" id="bJudge" type="button" disabled>勝負</button><button class="btn" id="bRoll" type="button" disabled>ドラッグで投入</button></div>
- <div class="note">卓の真ん中に置いて、時計回りに1人ずつ。1人3投まで、目が出たらそこで決まり。全員振ったら「勝負」で一番弱い人が飲む。</div>
+  <div class="row"><button class="btn ghost" id="bNew" type="button">手番をやり直す(1投目へ)</button></div>
+ <div class="note">卓の真ん中に置いて、時計回りに1人ずつ。1人3投まで、目が出たらそこで決まり。出目は各自で覚えておく。次の人は画面をタッチするとサイコロが盆に戻る。</div>
 </div>
-<div id="judge"><div class="board"><h2>勝負</h2><div id="ranks"></div><div class="verdict" id="verdict"></div><button class="btn" id="bAgain" type="button">次の勝負</button></div></div>
 <div id="flash"></div>
 <script>
 /* ===== 乱数 =====
@@ -182,6 +180,7 @@ function resetDice(instant){
 let drag=null;
 function cpos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*(S/r.width),y:(e.clientY-r.top)*(S/r.width)}}
 cv.addEventListener('pointerdown',e=>{
+ if(phase==='result')prepare();
  if(phase!=='ready'||busy)return;
  const p=cpos(e),c=restPos(0),c1=restPos(1),c2=restPos(2);
  const mx=(c.x+c1.x+c2.x)/3,my=(c.y+c1.y+c2.y)/3;
@@ -225,8 +224,8 @@ async function throwDice(finals,starts,outs){
   const st=starts[i],dx=st.x-CX,dy=st.y-CY,dist=Math.hypot(dx,dy)||1;
   const startOut=dist>R-rc;
   let x=st.x,y=st.y,flew=false,vx,vy,vz;
-  const a=rand()*Math.PI*2,sp=S*(0.5+rand()*0.9);
-  vx=Math.cos(a)*sp;vy=Math.sin(a)*sp;vz=0;
+  const a=rand()*Math.PI*2,sp=S*(1.3+rand()*1.5);
+  vx=Math.cos(a)*sp*.55-dx/dist*sp*.6;vy=Math.sin(a)*sp*.55-dy/dist*sp*.6;vz=S*(.2+rand()*.8);
   if(outs[i]&&startOut){flew=true;vx=dx/dist*S*0.5;vy=dy/dist*S*0.5;vz=S*0.9}   /* すでに丼の外 */
   else if(startOut){const k=(R-rc)/dist;x=CX+dx*k;y=CY+dy*k}                   /* はみ出しても無事だった賽は縁の内側へ */
   return{x,y,z:S*0.12,vx,vy,vz,rot:rand()*6.3,w:(rand()-.5)*30,face:die(),final:f,settled:false,out:outs[i],flew,trav:0,bounces:0}
@@ -240,7 +239,7 @@ async function throwDice(finals,starts,outs){
     if(d.settled)return;
     d.vz-=G*dt;d.z+=d.vz*dt;
     if(d.z<=0){d.z=0;if(Math.abs(d.vz)>S*0.6){d.vz=-d.vz*0.42;d.bounces++;d.w+=(rand()-.5)*20;d.face=die();clack(Math.min(1,Math.abs(d.vz)/(S*2)))}else d.vz=0}
-    const fr=d.z>0?0.4:2.4;d.vx*=Math.exp(-fr*dt);d.vy*=Math.exp(-fr*dt);d.w*=Math.exp(-2.8*dt);
+    const ex=1+Math.max(0,el-2.2)*1.6,fr=(d.z>0?0.3:1.5)*ex;d.vx*=Math.exp(-fr*dt);d.vy*=Math.exp(-fr*dt);d.w*=Math.exp(-2.8*ex*dt);
     d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.w*dt;
     const sp=Math.hypot(d.vx,d.vy);d.trav+=sp*dt;if(d.trav>D*.9&&sp>S*.25){d.trav=0;d.face=die()}
     const dx=d.x-CX,dy=d.y-CY,dist=Math.hypot(dx,dy);
@@ -249,16 +248,16 @@ async function throwDice(finals,starts,outs){
     }
     if(!d.flew&&dist>R-rc){
      const nx=dx/dist,ny=dy/dist,vn=d.vx*nx+d.vy*ny;
-     if(vn>0){d.vx-=1.65*vn*nx;d.vy-=1.65*vn*ny;d.w+=(rand()-.5)*14;chin(Math.min(1,vn/(S*1.2)));if(vn>S*.3)d.face=die()}
+     if(vn>0){d.vx-=1.9*vn*nx;d.vy-=1.9*vn*ny;d.w+=(rand()-.5)*14;chin(Math.min(1,vn/(S*1.2)));if(vn>S*.3)d.face=die()}
      d.x=CX+nx*(R-rc);d.y=CY+ny*(R-rc);
     }
     if(d.flew){const m=D*.7;if(d.x<m||d.x>S-m){d.vx*=-.4;d.x=Math.max(m,Math.min(S-m,d.x))}if(d.y<m||d.y>SH-m){d.vy*=-.4;d.y=Math.max(m,Math.min(SH-m,d.y))}}
     if(d.z===0&&d.vz===0&&Math.hypot(d.vx,d.vy)<S*.05&&Math.abs(d.w)<1.2&&el>.6){d.settled=true;d.face=d.final;d.vx=d.vy=0;thud();vib(12)}
    });
    /* 賽どうしの衝突(床に近いときだけ) */
-   for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const a=dice[i],b=dice[j];if(a.z>D||b.z>D)continue;const dx=b.x-a.x,dy=b.y-a.y,dd=Math.hypot(dx,dy);if(dd>0&&dd<rc*2){const nx=dx/dd,ny=dy/dd,ov=(rc*2-dd)/2;
+   for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const a=dice[i],b=dice[j];if(a.z>D*1.8||b.z>D*1.8)continue;const dx=b.x-a.x,dy=b.y-a.y,dd=Math.hypot(dx,dy);if(dd>0&&dd<rc*2){const nx=dx/dd,ny=dy/dd,ov=(rc*2-dd)/2;
     if(!a.settled){a.x-=nx*ov;a.y-=ny*ov}if(!b.settled){b.x+=nx*ov;b.y+=ny*ov}
-    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const im=-rv*.9;if(!a.settled){a.vx-=im*nx;a.vy-=im*ny}if(!b.settled){b.vx+=im*nx;b.vy+=im*ny}clack(Math.min(1,-rv/S))}}}
+    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const hard=-rv>S*.2,im=-rv*1.0+(hard?S*.45:0);if(!a.settled){a.vx-=im*nx;a.vy-=im*ny;if(hard){a.vz+=S*(.5+rand()*1.1);a.w+=(rand()-.5)*40;a.face=die()}}if(!b.settled){b.vx+=im*nx;b.vy+=im*ny;if(hard){b.vz+=S*(.5+rand()*1.1);b.w+=(rand()-.5)*40;b.face=die()}}clack(Math.min(1,-rv/S*1.4+.4));if(-rv>S*.8)chin(.7)}}}
    /* リーチ: 2個が止まって同じ目、残り1個がまだ動いている */
    const stl=dice.filter(d=>d.settled),mv=dice.filter(d=>!d.settled);
    if(!reach&&stl.length===2&&mv.length===1&&!mv[0].out&&stl[0].final===stl[1].final){reach=true;slow=.38;$('app').classList.add('reach');heartbeat(true,480);vib([30,60,30])}
@@ -269,35 +268,28 @@ async function throwDice(finals,starts,outs){
  });
 }
 
-/* ===== 進行 ===== */
-let players=[],cur=null,busy=false;
-function newGame(){players=[];cur={n:1,throws:0,hand:null};phase='ready';resetDice(true);renderTurn();renderHist();
- setRes('<span class="sub">サイコロの近くをドラッグして丼へ。<br>丼からはみ出すとチョンボ</span>');
- $('bJudge').disabled=true;$('bJudge').classList.remove('ready');setRoll('ドラッグで投入',true)}
-function setRoll(t,dis){$('bRoll').textContent=t;$('bRoll').disabled=dis}
+/* ===== 進行(3投のカウントだけ管理。出目の記録・勝負判定はしない) ===== */
+let cur=null,busy=false;
+function newGame(){cur={throws:0,hand:null};phase='ready';resetDice(true);renderTurn();
+ setRes('<span class="sub">サイコロの近くをドラッグして丼へ。<br>丼からはみ出すとチョンボ</span>')}
 function renderTurn(){
- $('tNo').innerHTML='<b>'+cur.n+'</b> 番手';
  $('tThrow').textContent=cur.hand?'決まり':(cur.throws+1)+'投目';
  [...$('pips').children].forEach((p,i)=>p.classList.toggle('u',i<cur.throws));
 }
-function renderHist(){$('hist').innerHTML=players.map(p=>`<span class="chip">${p.n}番手<b>${p.hand.name}</b></span>`).join('')}
 function setRes(html,pop){const r=$('res');r.innerHTML=html;r.classList.remove('pop');if(pop){void r.offsetWidth;r.classList.add('pop')}}
 function flash(c){const f=$('flash');f.style.background=c;f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
 function shake(){const a=$('app');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake')}
 
-/* 次の人(または同じ人の次の投)のために、サイコロを盆へ戻す */
+/* 結果を見たあと、画面にタッチするとサイコロが盆へ戻る(手が決まっていれば次の人の1投目に) */
 function prepare(){
- if(busy||phase!=='result')return;ac();
- if(cur.hand){cur={n:cur.n+1,throws:0,hand:null}}
+ if(busy||phase!=='result')return;
+ if(cur.hand){cur={throws:0,hand:null}}
  phase='ready';resetDice(true);renderTurn();
  setRes('<span class="sub">サイコロの近くをドラッグして丼へ。<br>丼からはみ出すとチョンボ</span>');
- setRoll('ドラッグで投入',true);
- const can=players.length>=2&&(cur.hand||cur.throws===0);
- $('bJudge').disabled=!can;$('bJudge').classList.toggle('ready',can);
 }
 
 async function release(){
- busy=true;$('bJudge').disabled=true;phase='toss';
+ busy=true;phase='toss';
  const hitR=D*0.46,bc={x:CX,y:CY};
  /* 各賽が丼の外にはみ出した面積の割合 = その賽がチョンボになる確率 */
  const starts=dice.map(d=>({x:d.x,y:d.y}));
@@ -307,59 +299,24 @@ async function release(){
  noise(.25,.25,1800);
  await throwDice(finals,starts,outs);
  cur.throws++;
- const anyOut=outs.some(Boolean);
- const h=anyOut?CHONBO:judgeHand(finals);
+ const h=outs.some(Boolean)?CHONBO:judgeHand(finals);
  await sleep(250);
  let sub='';
  if(h.k==='menashi'&&cur.throws<3){sub='同じ人がもう一回('+(3-cur.throws)+'投のこり)';tone(330,.15,'triangle',.08)}
  else{
-  cur.hand=h;players.push({n:cur.n,hand:cur.hand});renderHist();
-  if(h.k==='pinzoro'){fanfare();flash('#ffd36b');shake();vib([60,40,60,40,120]);sub='最強。勝負で、この人以外が全員飲む'}
-  else if(h.k==='zoro'||h.k==='shigoro'){fanfare();flash('#ffe39a');vib([40,30,80]);sub='勝負で、1人指名して飲ませられる'}
+  cur.hand=h;
+  if(h.k==='pinzoro'){fanfare();flash('#ffd36b');shake();vib([60,40,60,40,120]);sub='最強。この人以外が全員飲む'}
+  else if(h.k==='zoro'||h.k==='shigoro'){fanfare();flash('#ffe39a');vib([40,30,80]);sub='1人指名して飲ませられる'}
   else if(h.k==='hifumi'){badSnd();flash('#ff5040');shake();vib([120,60,200]);sub='最弱の役。負けたら2倍'}
   else if(h.k==='chonbo'){badSnd();flash('#ff5040');shake();vib([120,60,200]);sub='丼の外へ飛び出した。この人の負け'}
   else if(h.k==='menashi'){tone(200,.3,'triangle',.12,0,120);sub='3投とも目なし'}
   else{okSnd();sub='これで決まり'}
-  sub+='<br>次の人は「次の人が振る」を押してから';
+  sub+='<br>次の人は画面をタッチ';
  }
  setRes(`<span class="big ${h.cls}">${h.name}</span><span class="sub">${sub}</span>`,true);
  renderTurn();
- setRoll(cur.hand?'次の人が振る':'もう一回',false);
- phase='result';
- const can=players.length>=2&&(cur.hand||cur.throws===0);
- $('bJudge').disabled=!can;$('bJudge').classList.toggle('ready',can);
- busy=false;
+ phase='result';busy=false;
 }
-
-async function judge(){
- if(busy||players.length<2)return;busy=true;ac();
- const sorted=[...players].sort((a,b)=>b.hand.score-a.hand.score||a.n-b.n);
- const top=sorted[0].hand.score,low=sorted[sorted.length-1].hand.score;
- const pin=sorted[0].hand.k==='pinzoro';
- $('ranks').innerHTML=sorted.map(p=>{
-  const lose=pin?p.hand.k!=='pinzoro':p.hand.score===low&&low!==top;
-  const win=p.hand.score===top&&(p.hand.k==='zoro'||p.hand.k==='shigoro'||p.hand.k==='pinzoro');
-  return `<div class="rk ${lose?'lose':''} ${win?'win':''}"><span class="n">${p.n}番手</span><span class="h">${p.hand.name}</span>${lose?'<span class="tag">飲む</span>':win?'<span class="tag">親分</span>':''}</div>`}).join('');
- $('verdict').classList.remove('in');$('judge').classList.add('on');
- const rows=[...$('ranks').children];
- for(let i=rows.length-1;i>=0;i--){await sleep(380);rows[i].classList.add('in');taiko()}
- await sleep(500);
- let v='';
- const losers=sorted.filter(p=>p.hand.score===low).map(p=>p.n+'番手');
- if(pin)v='<b>ピンゾロ</b>出した人以外、全員飲む';
- else if(low===top)v='<b>全員同じ</b>全員で乾杯して飲む';
- else{
-  const hif=sorted[sorted.length-1].hand.k==='hifumi';
-  v=`<b>${losers.join('・')}が飲む${hif?'(2倍)':''}</b>`;
-  const z=sorted.filter(p=>p.hand.score===top&&(p.hand.k==='zoro'||p.hand.k==='shigoro'));
-  if(z.length)v+=z.map(p=>p.n+'番手').join('・')+'は、さらに1人指名して飲ませる';
- }
- $('verdict').innerHTML=v;$('verdict').classList.add('in');
- badSnd();vib([80,40,160]);busy=false;
-}
-$('bRoll').addEventListener('click',prepare);
-$('bJudge').addEventListener('click',judge);
-$('bAgain').addEventListener('click',()=>{$('judge').classList.remove('on');newGame()});
 $('bNew').addEventListener('click',()=>{if(!busy)newGame()});
 addEventListener('resize',fit);
 let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
