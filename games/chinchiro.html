@@ -147,20 +147,64 @@ function drawTray(){
  cx.restore();
 }
 const PIP={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]};
+/* ===== 3Dサイコロ: 四元数で姿勢を持ち、遠近投影した立方体を描く(外部ライブラリなし) =====
+   姿勢 q = exp(phi)・qEnd 。qEnd は「先に決めた目が真上」になる姿勢。
+   phi は残りの回転量で、時間とともに指数減衰して 0 になるため、必ず決定済みの目で静止する(結果は操作しない)。 */
+function qmul(a,b){return[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]]}
+function qconj(a){return[a[0],-a[1],-a[2],-a[3]]}
+function qexp(v){const m=Math.hypot(v[0],v[1],v[2]);if(m<1e-9)return[1,0,0,0];const s=Math.sin(m/2)/m;return[Math.cos(m/2),v[0]*s,v[1]*s,v[2]*s]}
+function qlog(q){let[w,x,y,z]=q;if(w<0){w=-w;x=-x;y=-y;z=-z}const s=Math.hypot(x,y,z);if(s<1e-9)return[0,0,0];const a=2*Math.atan2(s,w);return[x/s*a,y/s*a,z/s*a]}
+function qaa(ax,a){return qexp([ax[0]*a,ax[1]*a,ax[2]*a])}
+function qmat(q){const[w,x,y,z]=q;return[[1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y)],[2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x)],[2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)]]}
+function mv3(M,v){return[M[0][0]*v[0]+M[0][1]*v[1]+M[0][2]*v[2],M[1][0]*v[0]+M[1][1]*v[1]+M[1][2]*v[2],M[2][0]*v[0]+M[2][1]*v[1]+M[2][2]*v[2]]}
+function ruv(){let x,y,z,m;do{x=rand()*2-1;y=rand()*2-1;z=rand()*2-1;m=x*x+y*y+z*z}while(m>1||m<.01);m=Math.sqrt(m);return[x/m,y/m,z/m]}
+/* 座標: x=右, y=下, z=画面の奥行き(手前が負)。真上(観客側)の向きは (0,0,-1) */
+const FACES=[
+ {f:1,n:[0,0,-1],u:[1,0,0],v:[0,1,0]},{f:6,n:[0,0,1],u:[1,0,0],v:[0,-1,0]},
+ {f:2,n:[0,-1,0],u:[1,0,0],v:[0,0,-1]},{f:5,n:[0,1,0],u:[1,0,0],v:[0,0,1]},
+ {f:3,n:[1,0,0],u:[0,1,0],v:[0,0,-1]},{f:4,n:[-1,0,0],u:[0,-1,0],v:[0,0,-1]}];
+function endQuat(face,yaw){
+ const n=FACES.find(o=>o.f===face).n,up=[0,0,-1],dt=n[0]*up[0]+n[1]*up[1]+n[2]*up[2];let q0;
+ if(dt>0.9999)q0=[1,0,0,0];
+ else if(dt<-0.9999)q0=qaa([1,0,0],Math.PI);
+ else{const ax=[n[1]*up[2]-n[2]*up[1],n[2]*up[0]-n[0]*up[2],n[0]*up[1]-n[1]*up[0]],m=Math.hypot(ax[0],ax[1],ax[2]);q0=qaa([ax[0]/m,ax[1]/m,ax[2]/m],Math.acos(dt))}
+ return qmul(qaa([0,0,1],yaw),q0);
+}
+function newDie(x,y,face,yaw){const q=endQuat(face,yaw);return{x,y,z:0,q,qEnd:q,phi:[0,0,0],pend:[0,0,0],vx:0,vy:0,vz:0}}
+function kick(d,m){const v=ruv();for(let k=0;k<3;k++)d.pend[k]+=v[k]*m}
+const LIGHT=(()=>{const v=[-.35,-.5,-.79],m=Math.hypot(...v);return v.map(a=>a/m)})();
 function drawDie(d){
- const sc=1+d.z/(S*0.35),s=D*sc,h=s/2;
- cx.save();cx.translate(d.x+d.z*0.25,d.y+d.z*0.45);cx.rotate(d.rot);cx.fillStyle=`rgba(0,0,0,${.32-Math.min(.2,d.z/S)})`;rr(-h*.95,-h*.95,s*.95,s*.95,s*.2);cx.fill();cx.restore();
- cx.save();cx.translate(d.x,d.y);cx.rotate(d.rot);
- const g=cx.createLinearGradient(-h,-h,h,h);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#d9d2c2');
- cx.fillStyle=g;rr(-h,-h,s,s,s*.2);cx.fill();
- cx.strokeStyle='rgba(60,45,30,.35)';cx.lineWidth=s*.03;cx.stroke();
- const f=d.face;
- PIP[f].forEach(([px,py])=>{
-  const r=f===1?s*.17:s*.085;
-  cx.fillStyle=f===1?'#c8231c':'#1c1610';
-  cx.beginPath();cx.arc(px*s*.27,py*s*.27,r,0,7);cx.fill();
+ const sc=1+d.z/(S*0.9),h=D*sc/2,M=qmat(d.q),FL=S*1.5,VX=S/2,VY=SH/2,lift=-d.z;
+ /* 影 */
+ const sx=d.x+d.z*0.25,sy=d.y+d.z*0.45,sr=D*0.78*sc,sa=Math.max(.1,.38-d.z/S*1.2);
+ const sg=cx.createRadialGradient(sx,sy,sr*.2,sx,sy,sr*1.15);sg.addColorStop(0,`rgba(0,0,0,${sa})`);sg.addColorStop(1,'rgba(0,0,0,0)');
+ cx.fillStyle=sg;cx.beginPath();cx.arc(sx,sy,sr*1.15,0,7);cx.fill();
+ const W=l=>{const r=mv3(M,l);return[d.x+r[0],d.y+r[1],r[2]+lift]};
+ const P=p=>{const k=FL/(FL+p[2]);return[VX+(p[0]-VX)*k,VY+(p[1]-VY)*k]};
+ const vis=[];
+ FACES.forEach(F=>{
+  const nW=mv3(M,F.n),c=W(F.n.map(a=>a*h));
+  const view=[VX-c[0],VY-c[1],-FL-c[2]];
+  if(nW[0]*view[0]+nW[1]*view[1]+nW[2]*view[2]<=0)return;
+  vis.push({F,nW,c});
  });
- cx.restore();
+ vis.sort((a,b)=>b.c[2]-a.c[2]);
+ vis.forEach(({F,nW,c})=>{
+  const at=(a,b,sz)=>W(F.n.map((n,i)=>n*h+(F.u[i]*a+F.v[i]*b)*sz));
+  const lum=.6+.4*Math.max(0,nW[0]*LIGHT[0]+nW[1]*LIGHT[1]+nW[2]*LIGHT[2]);
+  const col=`rgb(${Math.round(246*lum)},${Math.round(241*lum)},${Math.round(228*lum)})`;
+  const poly=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>P(at(a,b,h*.94)));
+  cx.beginPath();poly.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();
+  cx.lineJoin='round';cx.lineWidth=h*.2;cx.strokeStyle=`rgb(${Math.round(190*lum)},${Math.round(182*lum)},${Math.round(165*lum)})`;cx.stroke();
+  cx.fillStyle=col;cx.fill();
+  const pr=F.f===1?h*.34:h*.17;
+  cx.fillStyle=F.f===1?'#c8231c':'#1c1610';
+  PIP[F.f].forEach(([px,py])=>{
+   cx.beginPath();
+   for(let t=0;t<14;t++){const a=t/14*Math.PI*2,q=P(at(px*.54+Math.cos(a)*pr/h,py*.54+Math.sin(a)*pr/h,h));t?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])}
+   cx.closePath();cx.fill();
+  });
+ });
 }
 function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
 function draw(){
@@ -172,7 +216,7 @@ function draw(){
 function formation(){return[[0,-0.8],[-0.95,0.8],[0.95,0.8]].map(([a,b])=>[a*D*1.15,b*D*1.15])}
 function restPos(i){const f=formation()[i];return{x:CX+f[0],y:TY+f[1]}}
 function resetDice(instant){
- dice=[0,1,2].map(i=>{const p=restPos(i);return{x:p.x,y:p.y,z:0,rot:(rand()-.5)*.6,w:0,face:die(),vx:0,vy:0,vz:0}});
+ dice=[0,1,2].map(i=>{const p=restPos(i);return newDie(p.x,p.y,die(),(rand()-.5)*.6)});
  draw();
 }
 
@@ -228,7 +272,8 @@ async function throwDice(finals,starts,outs){
   vx=Math.cos(a)*sp*.55-dx/dist*sp*.6;vy=Math.sin(a)*sp*.55-dy/dist*sp*.6;vz=S*(.2+rand()*.8);
   if(outs[i]&&startOut){flew=true;vx=dx/dist*S*0.5;vy=dy/dist*S*0.5;vz=S*0.9}   /* すでに丼の外 */
   else if(startOut){const k=(R-rc)/dist;x=CX+dx*k;y=CY+dy*k}                   /* はみ出しても無事だった賽は縁の内側へ */
-  return{x,y,z:S*0.12,vx,vy,vz,rot:rand()*6.3,w:(rand()-.5)*30,face:die(),final:f,settled:false,out:outs[i],flew,trav:0,bounces:0}
+  const q0=dice[i].q,qEnd=endQuat(f,rand()*Math.PI*2),u=ruv(),mg=14+rand()*8;
+  return{x,y,z:S*0.12,vx,vy,vz,q:q0,qEnd,phi:qlog(qmul(q0,qconj(qEnd))),pend:[u[0]*mg,u[1]*mg,u[2]*mg],final:f,settled:false,out:outs[i],flew,trav:0,bounces:0}
  });
  const G=S*7;let last=performance.now(),slow=1,reach=false;const tStart=last;
  return new Promise(res=>{
@@ -238,32 +283,33 @@ async function throwDice(finals,starts,outs){
    dice.forEach(d=>{
     if(d.settled)return;
     d.vz-=G*dt;d.z+=d.vz*dt;
-    if(d.z<=0){d.z=0;if(Math.abs(d.vz)>S*0.6){d.vz=-d.vz*0.42;d.bounces++;d.w+=(rand()-.5)*20;d.face=die();clack(Math.min(1,Math.abs(d.vz)/(S*2)))}else d.vz=0}
-    const ex=1+Math.max(0,el-2.2)*1.6,fr=(d.z>0?0.3:1.5)*ex;d.vx*=Math.exp(-fr*dt);d.vy*=Math.exp(-fr*dt);d.w*=Math.exp(-2.8*ex*dt);
-    d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.w*dt;
-    const sp=Math.hypot(d.vx,d.vy);d.trav+=sp*dt;if(d.trav>D*.9&&sp>S*.25){d.trav=0;d.face=die()}
+    if(d.z<=0){d.z=0;if(Math.abs(d.vz)>S*0.6){d.vz=-d.vz*0.42;d.bounces++;kick(d,1.5+2.5*Math.min(1,Math.abs(d.vz)/S));clack(Math.min(1,Math.abs(d.vz)/(S*2)))}else d.vz=0}
+    const ex=1+Math.max(0,el-2.2)*1.6,fr=(d.z>0?0.3:1.5)*ex;d.vx*=Math.exp(-fr*dt);d.vy*=Math.exp(-fr*dt);
+    if(d.z===0){d.pend[0]+=d.vy/(D*.5)*dt*.5;d.pend[1]-=d.vx/(D*.5)*dt*.5}   /* 転がり */
+    {const tr=1-Math.exp(-12*dt),dk=Math.exp(-2.2*ex*dt);for(let k=0;k<3;k++){const t=d.pend[k]*tr;d.pend[k]-=t;d.phi[k]=(d.phi[k]+t)*dk}d.q=qmul(qexp(d.phi),d.qEnd)}
+    d.x+=d.vx*dt;d.y+=d.vy*dt;
     const dx=d.x-CX,dy=d.y-CY,dist=Math.hypot(dx,dy);
     if(d.out&&el>0.35&&!d.flew){ /* チョンボ: 縁を越えて飛び出す */
-     d.flew=true;const nx=dx/(dist||1),ny=dy/(dist||1);d.vx=nx*S*2.4;d.vy=ny*S*2.4;d.vz=S*2.2;chin(1);
+     d.flew=true;const nx=dx/(dist||1),ny=dy/(dist||1);d.vx=nx*S*2.4;d.vy=ny*S*2.4;d.vz=S*2.2;kick(d,6);chin(1);
     }
     if(!d.flew&&dist>R-rc){
      const nx=dx/dist,ny=dy/dist,vn=d.vx*nx+d.vy*ny;
-     if(vn>0){const ew=0.5+0.5*Math.max(0,1-el/3.5);d.vx-=(1+ew)*vn*nx;d.vy-=(1+ew)*vn*ny;d.w+=(rand()-.5)*14;chin(Math.min(1,vn/(S*1.2)));if(vn>S*.3)d.face=die()}
+     if(vn>0){const ew=0.5+0.5*Math.max(0,1-el/3.5);d.vx-=(1+ew)*vn*nx;d.vy-=(1+ew)*vn*ny;kick(d,.5+2.5*Math.min(1,vn/(S*1.2)));chin(Math.min(1,vn/(S*1.2)))}
      d.x=CX+nx*(R-rc);d.y=CY+ny*(R-rc);
     }
     if(d.flew){const m=D*.7;if(d.x<m||d.x>S-m){d.vx*=-.4;d.x=Math.max(m,Math.min(S-m,d.x))}if(d.y<m||d.y>SH-m){d.vy*=-.4;d.y=Math.max(m,Math.min(SH-m,d.y))}}
-    if(d.z===0&&d.vz===0&&Math.hypot(d.vx,d.vy)<S*.05&&Math.abs(d.w)<1.2&&el>.6){d.settled=true;d.face=d.final;d.vx=d.vy=0;thud();vib(12)}
+    if(d.z===0&&d.vz===0&&Math.hypot(d.vx,d.vy)<S*.05&&Math.hypot(...d.phi)<.08&&Math.hypot(...d.pend)<.08&&el>.6){d.settled=true;d.phi=[0,0,0];d.pend=[0,0,0];d.q=d.qEnd;d.vx=d.vy=0;thud();vib(12)}
    });
    /* 賽どうしの衝突(床に近いときだけ) */
    for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const a=dice[i],b=dice[j];if(a.z>D*1.8||b.z>D*1.8)continue;const dx=b.x-a.x,dy=b.y-a.y,dd=Math.hypot(dx,dy);if(dd>0&&dd<rc*2){const nx=dx/dd,ny=dy/dd,ov=(rc*2-dd)/2;
     if(!a.settled){a.x-=nx*ov;a.y-=ny*ov}if(!b.settled){b.x+=nx*ov;b.y+=ny*ov}
-    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const k=Math.max(0,1-el/3),e=0.45+0.65*k,im=-rv*0.5*(1+e),hop=Math.min(1,-rv/(S*1.5))*S*1.1*k,spn=Math.min(1,-rv/(S*1.5))*45*k;if(!a.settled){a.vx-=im*nx;a.vy-=im*ny;a.vz+=hop*(.5+rand()*.8);a.w+=(rand()-.5)*spn;if(hop>S*.15)a.face=die()}if(!b.settled){b.vx+=im*nx;b.vy+=im*ny;b.vz+=hop*(.5+rand()*.8);b.w+=(rand()-.5)*spn;if(hop>S*.15)b.face=die()}clack(Math.min(1,-rv/S*1.4+.3));if(-rv>S*.8)chin(.7)}}}
+    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const k=Math.max(0,1-el/3),e=0.45+0.65*k,im=-rv*0.5*(1+e),hop=Math.min(1,-rv/(S*1.5))*S*1.1*k,spn=Math.min(1,-rv/(S*1.5))*45*k;if(!a.settled){a.vx-=im*nx;a.vy-=im*ny;a.vz+=hop*(.5+rand()*.8);kick(a,spn*.18)}if(!b.settled){b.vx+=im*nx;b.vy+=im*ny;b.vz+=hop*(.5+rand()*.8);kick(b,spn*.18)}clack(Math.min(1,-rv/S*1.4+.3));if(-rv>S*.8)chin(.7)}}}
    /* リーチ: 2個が止まって同じ目、残り1個がまだ動いている */
    const stl=dice.filter(d=>d.settled),mv=dice.filter(d=>!d.settled);
    if(!reach&&stl.length===2&&mv.length===1&&!mv[0].out&&stl[0].final===stl[1].final){reach=true;slow=.38;$('app').classList.add('reach');heartbeat(true,480);vib([30,60,30])}
    draw();
    if(mv.length&&el<12)requestAnimationFrame(step);
-   else{dice.forEach(d=>{d.settled=true;d.face=d.final});draw();heartbeat(false);$('app').classList.remove('reach');res()}
+   else{dice.forEach(d=>{d.settled=true;d.phi=[0,0,0];d.pend=[0,0,0];d.q=d.qEnd});draw();heartbeat(false);$('app').classList.remove('reach');res()}
   })(last);
  });
 }
