@@ -6,6 +6,7 @@
 <title>飲みダービー</title>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
 <!--
+ 表示は予想印と脚質のみ(確率の数字は出さない)。
  設計の参考: 桜井政博のゲーム作るに (有志まとめ) https://github.com/flossbud/sakurai-game-design
   ESS-03 危ない選択ほど見返りを大きく → 大穴の馬は勝てば全員を飲ませられるが、最下位にもなりやすい
   BAL-15 運だけで負けを決めない → 勝率と最下位率を全部見せたうえで、自分で馬を選ぶ
@@ -36,6 +37,7 @@ td{padding:7px 4px;border-bottom:1px solid #1d241f;text-align:center;font-varian
 td.nm{text-align:left;font-weight:900;font-size:14px;white-space:nowrap}
 .waku{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:4px;font-family:'Oswald';font-weight:600;font-size:16px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
 .led{font-family:'Oswald';font-size:17px;color:#ffb627;text-shadow:0 0 6px rgba(255,182,39,.45)}
+.sty{font-weight:900;font-size:12px;color:#c9cfc3;background:#1d2620;border-radius:3px;padding:2px 8px}
 .led.lo{color:#ff6a4d;text-shadow:0 0 6px rgba(255,106,77,.4)}
 .tier{display:inline-block;font-size:10.5px;font-weight:900;padding:2px 6px;border-radius:2px;letter-spacing:.06em}
 .t0{background:#eef0e8;color:#111}.t1{background:#9fb3a3;color:#111}.t2{background:#3f6b4c;color:#eef0e8}.t3{background:#ffb627;color:#111}
@@ -98,7 +100,7 @@ canvas{display:block;width:100%;height:clamp(250px,44vh,360px);background:#2e6b3
 <div id="app">
  <div class="board" id="paddock">
   <div class="bhead"><span class="ttl">飲みダービー</span><span class="rn" id="rn"></span></div>
-  <table><thead><tr><th>枠</th><th style="text-align:left">馬名</th><th>勝率</th><th>最下位率</th><th>人気</th></tr></thead><tbody id="tb"></tbody></table>
+  <table><thead><tr><th>枠</th><th style="text-align:left">馬名</th><th>予想</th><th>脚質</th></tr></thead><tbody id="tb"></tbody></table>
  </div>
  <div id="raceWrap"><span id="rest"></span><div id="mini"><div class="ln"></div><div class="gl"></div></div><canvas id="cv"></canvas></div>
  <div id="call"></div>
@@ -131,6 +133,9 @@ const PAY=[
  {t:'大穴',c:'t3',win:'1着なら 自分以外 全員ひとくち'}
 ];
 const tierOf=r=>r===0?0:r===1?1:r<=3?2:3;
+const MARK=['◎','○','▲','△','注','－'];   /* 予想印: 強さの順位(◎本命・○対抗・▲△穴・それ以外は大穴)。確率の数字は出さない */
+/* 脚質: 走りの形 g(u)=u+A·sin(πu)/π+B·sin(2πu)/(2π) の A で決まる。表示と実際の走りが一致する */
+const STYLES=[{n:'逃げ',lo:.32,hi:.55,d:'序盤から先頭を走る'},{n:'先行',lo:.08,hi:.32,d:'好位から押し切る'},{n:'差し',lo:-.32,hi:-.08,d:'中団から終盤に伸びる'},{n:'追込',lo:-.55,hi:-.32,d:'最後方から一気に追い込む'}];
 const WAKU=[['#f4f4f0','#111'],['#1b1b1b','#fff'],['#d7322b','#fff'],['#2a5bd7','#fff'],['#f2d230','#111'],['#2f9e4a','#fff'],['#f08a24','#111'],['#f29bb8','#111']];
 const NAMES=['カンパイボーイ','ノミスギテール','シメノラーメン','ハシゴザケ','オカワリデス','ノンアルスター','ヨイドレキング','ツギナニノム','トリアエズナマ','ゲコノホマレ','ハイボールコイ','ウコンノチカラ','シュウデンマダ','ヒヤオロシ','アテニシオ','ニジカイイコウ','ホッピーナイト','ヤキトリタレ','オトーシクイーン','ウメシュロック','マスザケドバー','カラアゲレモン','ニホンシュハ','チェイサーオネ','ショウチュウロク','エダマメロード','ベロベロマン','ムチャブリカ'];
 const RACES=['ハシゴ記念','シメノ一杯賞','お通し特別','乾杯ステークス','二次会カップ','終電杯','生中ダービー','飲み放題賞','ラストオーダー記念','座敷ステークス'];
@@ -166,19 +171,11 @@ function newField(){
  /* 強さ: 0.35〜3.0 の幅でばらつかせる。表示する勝率は w/Σw そのもの */
  const w=names.map(()=>.35+2.65*Math.pow(rand(),1.6));
  const S=w.reduce((a,b)=>a+b,0);
- H=names.map((n,i)=>({i,name:n,w:w[i],win:w[i]/S,last:0}));
- /* 最下位率: 全順列を数え上げ (Plackett-Luce) */
- const idx=H.map(h=>h.i);
- (function perm(rest,p,lastSum){
-  if(rest.length===1){H[rest[0]].last+=p;return}
-  const s=rest.reduce((a,k)=>a+H[k].w,0);
-  for(const k of rest)perm(rest.filter(x=>x!==k),p*H[k].w/s);
- })(idx,1);
+ H=names.map((n,i)=>{const sy=STYLES[Math.floor(rand()*STYLES.length)];return{i,name:n,w:w[i],win:w[i]/S,sty:sy,A:sy.lo+(sy.hi-sy.lo)*rand(),B:(rand()*2-1)*.28}});
  [...H].sort((a,b)=>b.win-a.win).forEach((h,r)=>{h.rank=r;h.tier=tierOf(r)});
  $('rn').innerHTML=`第${raceNo}レース<b>${RACES[Math.floor(rand()*RACES.length)]} ${CFG.dist}m</b>`;
- const pct=x=>Math.round(x*100);
- $('tb').innerHTML=H.map(h=>`<tr><td>${wakuHTML(h.i)}</td><td class="nm">${h.name}</td><td><span class="led">${pct(h.win)}</span>%</td><td><span class="led lo">${pct(h.last)}</span>%</td><td><span class="tier ${PAY[h.tier].c}">${PAY[h.tier].t}</span></td></tr>`).join('')+
-  `<tr class="pay"><td colspan="5"><b>配当</b> 本命・対抗が1着→ひとり指名 / 穴→ふたり指名 / 大穴→自分以外全員ひとくち<br><b>罰</b> 最下位の馬を選んだ人がひとくち。大穴ほど最下位にもなりやすい。</td></tr>`;
+ $('tb').innerHTML=H.map(h=>`<tr><td>${wakuHTML(h.i)}</td><td class="nm">${h.name}</td><td><span class="led">${MARK[Math.min(h.rank,5)]}</span></td><td><span class="sty">${h.sty.n}</span></td></tr>`).join('')+
+  `<tr class="pay"><td colspan="4"><b>脚質</b> 逃げ=序盤から先頭 / 先行=好位から押し切る / 差し=中団から終盤に伸びる / 追込=最後方から一気に<br><b>配当</b> ◎○が1着→ひとり指名 / ▲△→ふたり指名 / 注・－が1着→自分以外全員ひとくち<br><b>罰</b> 最下位の馬を選んだ人がひとくち。印が薄い馬は賭けになる。</td></tr>`;
 }
 /* Plackett-Luce で着順を引く */
 function drawOrder(){
@@ -201,7 +198,7 @@ function setupRace(){
   T[h]=t;
  });
  /* 脚質: g(u)=u + A sin(πu)/π + B sin(2πu)/(2π), |A|+|B|<1 で単調。A>0 逃げ / A<0 追い込み */
- const st=H.map(()=>{const A=(rand()*2-1)*.55,B=(rand()*2-1)*.28;return{A,B}});
+ const st=H.map(h=>({A:h.A,B:h.B}));
  race={order,T,st,t:0,speed:1,finished:[],phaseT:0,lastLeader:-1,lastLast:-1,legs:H.map(()=>rand()*6),said:{},callQ:[],winnerDone:false,lastDone:false,stopUntil:0};
 }
 function posAt(i,t){
@@ -360,7 +357,7 @@ async function showResult(){
  const o=race.order,w=o[0],l=o[o.length-1];
  $('raceWrap').classList.remove('on');$('call').classList.remove('on');
  const R=$('result');R.classList.add('on');
- R.innerHTML=`<div class="res win"><span class="pos">1着</span>${wakuHTML(w)}<div class="who">${H[w].name}<small>${PAY[H[w].tier].t}(勝率${Math.round(H[w].win*100)}%) ── ${PAY[H[w].tier].win}</small></div></div>`+
+ R.innerHTML=`<div class="res win"><span class="pos">1着</span>${wakuHTML(w)}<div class="who">${H[w].name}<small>${MARK[Math.min(H[w].rank,5)]}・${H[w].sty.n} ── ${PAY[H[w].tier].win}</small></div></div>`+
   `<div class="mids">${o.slice(1,-1).map((i,k)=>`${k+2}着 ${i+1}番`).join(' / ')}</div>`+
   `<div class="res last"><span class="pos">最下位</span>${wakuHTML(l)}<div class="who">${H[l].name}<small>この馬を選んだ人がひとくち</small></div></div>`;
  const rs=R.querySelectorAll('.res');
