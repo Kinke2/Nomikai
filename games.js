@@ -183,6 +183,14 @@ window.GAMES = [
     emoji: '🎯',
     accent: '#F2C94C',
     file: 'games/near-pin.html'
+  },
+  {
+    id: 'nomi-derby',
+    title: '飲みダービー',
+    tagline: '1頭を選んで声に出す。勝率と最下位率を見て決める。最下位の馬を選んだ人が飲む。実況つき。',
+    emoji: '🏇',
+    accent: '#FFB627',
+    file: 'games/nomi-derby.html'
   }
 
   // 新しいゲームはこの下に追加していく

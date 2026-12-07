@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>飲みダービー</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
+<!--
+ 設計の参考: 桜井政博のゲーム作るに (有志まとめ) https://github.com/flossbud/sakurai-game-design
+  ESS-03 危ない選択ほど見返りを大きく → 大穴の馬は勝てば全員を飲ませられるが、最下位にもなりやすい
+  BAL-15 運だけで負けを決めない → 勝率と最下位率を全部見せたうえで、自分で馬を選ぶ
+  FEEL-02 大きな瞬間で止める → ゴールの瞬間のヒットストップと写真判定
+  AUD-01 音は関係の深い順に大きく → 実況の声 > ゴールの音 > 歓声 > 蹄
+  UI-01 見ているだけの時間は飛ばせる → レース中に画面をタップすると早送り
+  VIS-03 色だけに頼らない → 枠の色に必ず番号を重ねる
+  TECH-01 調整値はコードの外 → 下の CFG にまとめる
+ 着順の決め方: Plackett-Luce モデル (勝率に比例して1着を引き、残りから同じように2着…)。
+  Luce, R. D. (1959) Individual Choice Behavior / Plackett, R. L. (1975) "The Analysis of Permutations", JRSS C 24(2):193-202 https://doi.org/10.2307/2346567
+ 実況の声は Web Speech API (SpeechSynthesis) https://developer.mozilla.org/docs/Web/API/SpeechSynthesis
+ 最下位率はこのモデルの全順列(6頭なら720通り)を数え上げた厳密値。走りの映像は決まった着順に合わせて作る演出で、結果には影響しない。
+-->
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;font-family:'Zen Kaku Gothic New',sans-serif;background:#0b1410;color:#eef0e8}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+ background:radial-gradient(120% 60% at 50% 0%,#18301f,#0b1410 70%)}
+.board{width:min(100%,480px);background:#101411;border-radius:8px;box-shadow:inset 0 0 0 2px #26302a,0 10px 24px rgba(0,0,0,.5);overflow:hidden}
+.bhead{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#1a211c;border-bottom:2px solid #000}
+.bhead .ttl{font-family:'Dela Gothic One';font-size:19px;letter-spacing:.14em;color:#ffb627}
+.bhead .rn{font-weight:900;font-size:12px;color:#c9cfc3;text-align:right;line-height:1.3}
+.bhead .rn b{display:block;font-size:14px;color:#eef0e8}
+/* 出馬表 */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:10.5px;font-weight:700;color:#8c968c;letter-spacing:.08em;padding:6px 4px;text-align:center;border-bottom:1px solid #26302a}
+td{padding:7px 4px;border-bottom:1px solid #1d241f;text-align:center;font-variant-numeric:tabular-nums}
+td.nm{text-align:left;font-weight:900;font-size:14px;white-space:nowrap}
+.waku{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:4px;font-family:'Oswald';font-weight:600;font-size:16px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
+.led{font-family:'Oswald';font-size:17px;color:#ffb627;text-shadow:0 0 6px rgba(255,182,39,.45)}
+.led.lo{color:#ff6a4d;text-shadow:0 0 6px rgba(255,106,77,.4)}
+.tier{display:inline-block;font-size:10.5px;font-weight:900;padding:2px 6px;border-radius:2px;letter-spacing:.06em}
+.t0{background:#eef0e8;color:#111}.t1{background:#9fb3a3;color:#111}.t2{background:#3f6b4c;color:#eef0e8}.t3{background:#ffb627;color:#111}
+tr.pay td{font-size:11.5px;color:#aab3a8;text-align:left;padding:8px 10px;line-height:1.7}
+tr.pay b{color:#eef0e8}
+/* レース */
+#raceWrap{width:min(100%,480px);position:relative;display:none;padding-top:22px}
+#raceWrap.on{display:block}
+#mini{height:30px;position:relative;background:#101411;border-radius:6px 6px 0 0;box-shadow:inset 0 0 0 2px #26302a}
+#mini .ln{position:absolute;left:14px;right:14px;top:14px;height:2px;background:#34403a}
+#mini .gl{position:absolute;right:12px;top:6px;width:2px;height:18px;background:#eef0e8}
+#mini .dt{position:absolute;top:6px;width:18px;height:18px;margin-left:-9px;border-radius:50%;font:600 11px/18px 'Oswald';text-align:center;box-shadow:0 0 0 1px #000;transition:none}
+#rest{position:absolute;left:4px;top:0;font-family:'Oswald';font-size:15px;color:#ffb627}
+canvas{display:block;width:100%;height:clamp(250px,44vh,360px);background:#2e6b34;border-radius:0 0 6px 6px}
+#call{min-height:46px;width:min(100%,480px);background:#060807;border-radius:6px;padding:8px 12px;font-weight:900;font-size:15px;line-height:1.5;color:#eef0e8;box-shadow:inset 0 0 0 1px #26302a;display:none}
+#call.on{display:block}
+#call .mic{display:inline-block;font-size:10px;color:#111;background:#ffb627;padding:1px 5px;margin-right:6px;border-radius:2px;vertical-align:2px}
+/* 実況の声の切替 */
+.vbtn{font:inherit;font-size:12px;font-weight:900;color:#c9cfc3;background:#1d2620;border:1px solid #34403a;border-radius:999px;padding:5px 12px;cursor:pointer}
+.vbtn[aria-pressed="false"]{color:#6f786f}
+#app.slow canvas{filter:saturate(1.25) contrast(1.08)}
+#hint{font-size:11px;color:#7f897f;text-align:center;min-height:15px}
+/* 結果 */
+#result{width:min(100%,480px);display:none;flex-direction:column;gap:8px}
+#result.on{display:flex}
+.res{display:flex;align-items:center;gap:10px;background:#101411;border-radius:8px;padding:12px;box-shadow:inset 0 0 0 2px #26302a;opacity:0;transform:translateY(10px)}
+.res.in{animation:rin .35s cubic-bezier(.2,1.5,.4,1) forwards}
+@keyframes rin{to{opacity:1;transform:none}}
+.res .pos{font-family:'Dela Gothic One';font-size:20px;width:72px;text-align:center;white-space:nowrap}
+.res .who{flex:1;font-weight:900;font-size:16px;line-height:1.35}
+.res .who small{display:block;font-size:12.5px;color:#c9cfc3;font-weight:700}
+.res.win{box-shadow:inset 0 0 0 2px #ffb627}.res.win .pos{color:#ffb627}
+.res.last{box-shadow:inset 0 0 0 2px #ff6a4d;background:#1f0f0b}.res.last .pos{color:#ff6a4d}
+.mids{font-size:12px;color:#8c968c;text-align:center;line-height:1.8}
+.row{display:flex;gap:8px;width:min(100%,480px);margin-top:auto}
+.btn{flex:1;font-family:'Dela Gothic One';font-size:19px;letter-spacing:.14em;border:0;border-radius:10px;padding:14px 0;cursor:pointer;background:#ffb627;color:#1a1204;box-shadow:0 5px 0 #8a5a00}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #8a5a00}
+.btn:disabled{opacity:.35}
+.btn.sub{flex:.45;background:#1d2620;color:#c9cfc3;box-shadow:0 5px 0 #050706;font-family:'Zen Kaku Gothic New';font-weight:900;font-size:13px;letter-spacing:.04em}
+.foot{font-size:11.5px;color:#8c968c;text-align:center;line-height:1.6}
+#stamp{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(2.4);font-family:'Dela Gothic One';font-size:clamp(46px,15vw,76px);letter-spacing:.06em;opacity:0;pointer-events:none;z-index:8;white-space:nowrap;-webkit-text-stroke:2px #000;paint-order:stroke fill}
+#stamp.go{animation:st .45s cubic-bezier(.2,1.6,.4,1) forwards,stout .3s ease-in 1.4s forwards}
+@keyframes stout{to{opacity:0}}
+@keyframes st{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#fff;z-index:9}
+#flash.go{animation:fl .5s ease-out}
+@keyframes fl{0%{opacity:.8}100%{opacity:0}}
+#app.reach::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(70% 45% at 50% 40%,transparent 45%,rgba(0,0,0,.72));z-index:3;animation:vin .5s}
+@keyframes vin{from{opacity:0}}
+.shake{animation:shk .35s}
+@keyframes shk{20%{transform:translate(5px,-3px)}40%{transform:translate(-5px,3px)}60%{transform:translate(3px,2px)}80%{transform:translate(-2px,-1px)}}
+#photo{position:fixed;inset:0;z-index:7;pointer-events:none;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:rgba(20,14,6,.55);backdrop-filter:sepia(.8)}
+#photo.on{display:flex}
+#photo b{font-family:'Dela Gothic One';font-size:clamp(34px,11vw,54px);color:#fff;letter-spacing:.14em;animation:blink .5s steps(2) infinite}
+#photo span{font-weight:900;font-size:13px;color:#e8dcc6}
+@keyframes blink{50%{opacity:.25}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div class="board" id="paddock">
+  <div class="bhead"><span class="ttl">飲みダービー</span><span class="rn" id="rn"></span></div>
+  <table><thead><tr><th>枠</th><th style="text-align:left">馬名</th><th>勝率</th><th>最下位率</th><th>人気</th></tr></thead><tbody id="tb"></tbody></table>
+ </div>
+ <div id="raceWrap"><span id="rest"></span><div id="mini"><div class="ln"></div><div class="gl"></div></div><canvas id="cv"></canvas></div>
+ <div id="call"></div>
+ <div id="result"></div>
+ <div id="hint"></div>
+ <button class="vbtn" id="bVoice" type="button" aria-pressed="true">実況の声 ON</button>
+ <div class="row"><button class="btn sub" id="bNew" type="button">出走馬を変える</button><button class="btn" id="bMain" type="button">発走</button></div>
+ <div class="foot" id="foot">全員1頭を選んで声に出す(相乗りOK)。最下位の馬を選んだ人が飲む。</div>
+</div>
+<div id="photo"><b>写真判定</b><span id="photoT"></span></div>
+<div id="stamp"></div>
+<div id="flash"></div>
+<script>
+/* ===== 調整値 (TECH-01) ===== */
+const CFG={
+ horses:6,            // 出走頭数
+ raceSec:15,          // 1着のゴールまでの秒数
+ gapMin:.10,gapMax:.85,// 着差(秒)
+ photoRate:.22,       // 1-2着 / 5-6着 を写真判定ぎりぎりにする割合(演出のみ)
+ photoGap:.045,
+ dist:1200,           // 距離(m表示用)
+ view:330,            // 画面に映る距離
+ hitStop:260          // ゴールの瞬間に止める時間(ms)
+};
+/* 人気(勝率の順位)ごとの配当。危ない馬ほど見返りが大きい (ESS-03) */
+const PAY=[
+ {t:'本命',c:'t0',win:'1着なら ひとりを指名して ひとくち'},
+ {t:'対抗',c:'t1',win:'1着なら ひとりを指名して ひとくち'},
+ {t:'穴',c:'t2',win:'1着なら ふたりを指名して ひとくち'},
+ {t:'大穴',c:'t3',win:'1着なら 自分以外 全員ひとくち'}
+];
+const tierOf=r=>r===0?0:r===1?1:r<=3?2:3;
+const WAKU=[['#f4f4f0','#111'],['#1b1b1b','#fff'],['#d7322b','#fff'],['#2a5bd7','#fff'],['#f2d230','#111'],['#2f9e4a','#fff'],['#f08a24','#111'],['#f29bb8','#111']];
+const NAMES=['カンパイボーイ','ノミスギテール','シメノラーメン','ハシゴザケ','オカワリデス','ノンアルスター','ヨイドレキング','ツギナニノム','トリアエズナマ','ゲコノホマレ','ハイボールコイ','ウコンノチカラ','シュウデンマダ','ヒヤオロシ','アテニシオ','ニジカイイコウ','ホッピーナイト','ヤキトリタレ','オトーシクイーン','ウメシュロック','マスザケドバー','カラアゲレモン','ニホンシュハ','チェイサーオネ','ショウチュウロク','エダマメロード','ベロベロマン','ムチャブリカ'];
+const RACES=['ハシゴ記念','シメノ一杯賞','お通し特別','乾杯ステークス','二次会カップ','終電杯','生中ダービー','飲み放題賞','ラストオーダー記念','座敷ステークス'];
+
+/* ===== 共通 ===== */
+function rand(){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}
+const FAST=location.search.indexOf('fast')>=0;
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,FAST?ms/8:ms));
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+let AC;function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type,v,delay,f2){const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime+(delay||0);o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d,v,fq,type,delay){const a=ac(),n=Math.floor(a.sampleRate*d),b=a.createBuffer(1,n,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*(1-i/n);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime+(delay||0);s.buffer=b;f.type=type||'bandpass';f.frequency.value=fq||1000;g.gain.value=v;s.connect(f).connect(g).connect(a.destination);s.start(t)}
+const clunk=()=>{tone(150,.12,'square',.09,0,70);noise(.08,.4,900)};
+const taiko=d=>{tone(100,.3,'sine',.7,d||0,50);noise(.12,.45,380,'lowpass',d||0)};
+function fanfare(){const n=[392,523,659,784,659,784,1047];const l=[.12,.12,.12,.26,.12,.12,.5];let t=0;n.forEach((f,i)=>{tone(f,l[i]+.05,'square',.055,t);tone(f*1.005,l[i]+.05,'sawtooth',.025,t);t+=l[i]})}
+/* 歓声: 帯域を絞ったノイズを音量だけ動かす */
+let crowd=null;function crowdOn(){const a=ac();if(crowd)return;const n=a.sampleRate*2,b=a.createBuffer(1,n,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=Math.random()*2-1;const s=a.createBufferSource();s.buffer=b;s.loop=true;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=900;f.Q.value=.6;const g=a.createGain();g.gain.value=0;s.connect(f).connect(g).connect(a.destination);s.start();crowd={s,g}}
+function crowdVol(v,t){if(!crowd)return;const a=ac();crowd.g.gain.cancelScheduledValues(a.currentTime);crowd.g.gain.linearRampToValueAtTime(v,a.currentTime+(t||.3))}
+function crowdOff(){if(!crowd)return;crowdVol(0,.8);const c=crowd;crowd=null;setTimeout(()=>{try{c.s.stop()}catch(e){}},900)}
+let beatT=null;function heartbeat(on){clearInterval(beatT);if(on){const b=()=>{tone(58,.12,'sine',.5);tone(52,.12,'sine',.4,.15)};b();beatT=setInterval(b,FAST?120:480)}}
+function flash(){const f=$('flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
+function shake(){const a=$('app');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake')}
+function stamp(t,col){const s=$('stamp');s.textContent=t;s.style.color=col||'#ffb627';s.className='';void s.offsetWidth;s.className='go'}
+const wakuHTML=(i)=>`<span class="waku" style="background:${WAKU[i][0]};color:${WAKU[i][1]}">${i+1}</span>`;
+
+/* ===== 出走馬と確率 ===== */
+let H=[],raceNo=0,phase='paddock';
+function newField(){
+ raceNo++;
+ const names=shuffle(NAMES.slice()).slice(0,CFG.horses);
+ /* 強さ: 0.35〜3.0 の幅でばらつかせる。表示する勝率は w/Σw そのもの */
+ const w=names.map(()=>.35+2.65*Math.pow(rand(),1.6));
+ const S=w.reduce((a,b)=>a+b,0);
+ H=names.map((n,i)=>({i,name:n,w:w[i],win:w[i]/S,last:0}));
+ /* 最下位率: 全順列を数え上げ (Plackett-Luce) */
+ const idx=H.map(h=>h.i);
+ (function perm(rest,p,lastSum){
+  if(rest.length===1){H[rest[0]].last+=p;return}
+  const s=rest.reduce((a,k)=>a+H[k].w,0);
+  for(const k of rest)perm(rest.filter(x=>x!==k),p*H[k].w/s);
+ })(idx,1);
+ [...H].sort((a,b)=>b.win-a.win).forEach((h,r)=>{h.rank=r;h.tier=tierOf(r)});
+ $('rn').innerHTML=`第${raceNo}レース<b>${RACES[Math.floor(rand()*RACES.length)]} ${CFG.dist}m</b>`;
+ const pct=x=>Math.round(x*100);
+ $('tb').innerHTML=H.map(h=>`<tr><td>${wakuHTML(h.i)}</td><td class="nm">${h.name}</td><td><span class="led">${pct(h.win)}</span>%</td><td><span class="led lo">${pct(h.last)}</span>%</td><td><span class="tier ${PAY[h.tier].c}">${PAY[h.tier].t}</span></td></tr>`).join('')+
+  `<tr class="pay"><td colspan="5"><b>配当</b> 本命・対抗が1着→ひとり指名 / 穴→ふたり指名 / 大穴→自分以外全員ひとくち<br><b>罰</b> 最下位の馬を選んだ人がひとくち。大穴ほど最下位にもなりやすい。</td></tr>`;
+}
+/* Plackett-Luce で着順を引く */
+function drawOrder(){
+ let rest=H.map(h=>h.i),order=[];
+ while(rest.length){const s=rest.reduce((a,k)=>a+H[k].w,0);let r=rand()*s,pick=rest[rest.length-1];for(const k of rest){r-=H[k].w;if(r<0){pick=k;break}}order.push(pick);rest=rest.filter(x=>x!==pick)}
+ return order;
+}
+
+/* ===== レース描画 ===== */
+const cv=$('cv'),ctx=cv.getContext('2d');let W=0,Hh=0,DPR=1;
+function fit(){DPR=Math.min(2,window.devicePixelRatio||1);const r=cv.getBoundingClientRect();W=r.width;Hh=r.height;cv.width=W*DPR;cv.height=Hh*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+let race=null;
+function setupRace(){
+ const order=drawOrder();
+ const T=[];let t=CFG.raceSec;
+ order.forEach((h,k)=>{
+  if(k>0){let g=CFG.gapMin+(CFG.gapMax-CFG.gapMin)*rand();
+   if((k===1||k===order.length-1)&&rand()<CFG.photoRate)g=.015+rand()*(CFG.photoGap-.015);
+   t+=g}
+  T[h]=t;
+ });
+ /* 脚質: g(u)=u + A sin(πu)/π + B sin(2πu)/(2π), |A|+|B|<1 で単調。A>0 逃げ / A<0 追い込み */
+ const st=H.map(()=>{const A=(rand()*2-1)*.55,B=(rand()*2-1)*.28;return{A,B}});
+ race={order,T,st,t:0,speed:1,finished:[],phaseT:0,lastLeader:-1,lastLast:-1,legs:H.map(()=>rand()*6),said:{},callQ:[],winnerDone:false,lastDone:false,stopUntil:0};
+}
+function posAt(i,t){
+ const T=race.T[i],{A,B}=race.st[i];
+ if(t<=0)return 0;
+ if(t<T){const u=t/T;return CFG.dist*(u+A*Math.sin(Math.PI*u)/Math.PI+B*Math.sin(2*Math.PI*u)/(2*Math.PI))}
+ return CFG.dist+38*(1-Math.exp(-(t-T)*1.6));
+}
+function velAt(i,t){return (posAt(i,t+.02)-posAt(i,t))/.02}
+function drawRace(){
+ const r=race,t=r.t;
+ const xs=H.map(h=>posAt(h.i,t));
+ const lead=Math.max(...xs);
+ /* カメラ: 先頭を右寄りに。1着が決まったらゴール板を右に固定 */
+ let cam;
+ if(r.winnerDone)cam=CFG.dist-CFG.view*.78;else cam=Math.min(lead-CFG.view*.7,CFG.dist-CFG.view*.78);
+ cam=Math.max(-30,cam);
+ r.cam=r.cam===undefined?cam:r.cam+(cam-r.cam)*.18;
+ const k=W/CFG.view,X=x=>(x-r.cam)*k;
+ const top=16,bot=Hh-14,laneH=(bot-top)/H.length;
+ /* 芝の刈り目 */
+ ctx.fillStyle='#2f6e35';ctx.fillRect(0,0,W,Hh);
+ const stripe=40;for(let s=Math.floor(r.cam/stripe)*stripe;s<r.cam+CFG.view+stripe;s+=stripe){if((s/stripe)%2===0){ctx.fillStyle='#347a3a';ctx.fillRect(X(s),0,stripe*k,Hh)}}
+ /* 内ラチ・外ラチ */
+ ctx.fillStyle='#f1f1ea';ctx.fillRect(0,top-8,W,3);ctx.fillRect(0,bot+5,W,3);
+ for(let s=Math.floor(r.cam/20)*20;s<r.cam+CFG.view+20;s+=20){ctx.fillRect(X(s),top-12,2,8);ctx.fillRect(X(s),bot+5,2,8)}
+ /* 残り距離の標識 */
+ ctx.font='600 12px Oswald';ctx.textAlign='center';
+ for(let m=200;m<CFG.dist;m+=200){const x=CFG.dist-m;if(x>r.cam-20&&x<r.cam+CFG.view+20){ctx.fillStyle='#d7322b';ctx.fillRect(X(x)-2,top-14,4,12);ctx.fillStyle='#fff';ctx.fillText(m,X(x),top-16+28)}}
+ /* ゴール板 */
+ const gx=X(CFG.dist);
+ if(gx>-20&&gx<W+20){ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(gx-1.5,top-6,3,bot-top+12);
+  ctx.fillStyle='#fff';ctx.fillRect(gx-16,2,32,12);ctx.fillStyle='#d7322b';ctx.beginPath();ctx.arc(gx,8,5,0,Math.PI*2);ctx.fill()}
+ /* スタートゲート */
+ const sx=X(0);if(sx>-30&&sx<W+30){ctx.fillStyle='#9aa39b';for(let l=0;l<=H.length;l++)ctx.fillRect(sx-2,top+l*laneH-2,10,4);ctx.fillRect(sx+6,top-4,3,bot-top+8)}
+ /* 馬 (上から見た形) */
+ const order=H.map(h=>h.i).sort((a,b)=>xs[a]-xs[b]);
+ for(const i of order){
+  const x=X(xs[i]),y=top+laneH*(i+.5);if(x<-40||x>W+40)continue;
+  const v=velAt(i,t);r.legs[i]+=v*.0045*(r.speed);
+  const ph=Math.sin(r.legs[i]*2.2),s=Math.min(1.25,laneH/30);
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(-4,4,22,7,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#3a2414';ctx.lineWidth=3;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(6,-5);ctx.lineTo(14+ph*5,-9);ctx.moveTo(6,5);ctx.lineTo(14-ph*5,9);ctx.moveTo(-14,-5);ctx.lineTo(-22-ph*5,-9);ctx.moveTo(-14,5);ctx.lineTo(-22+ph*5,9);ctx.stroke();
+  ctx.fillStyle='#6b3e1f';ctx.beginPath();ctx.ellipse(-4,0,18,7.5,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(18,0,8,4,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#2a170a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-22,0);ctx.lineTo(-29,ph*3);ctx.stroke();
+  ctx.fillStyle=WAKU[i][0];ctx.fillRect(-12,-8.5,13,17);ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=1;ctx.strokeRect(-12,-8.5,13,17);
+  ctx.fillStyle=WAKU[i][1];ctx.font='600 11px Oswald';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,-5.5,.5);
+  ctx.fillStyle=WAKU[i][0];ctx.beginPath();ctx.arc(4,0,5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#000';ctx.stroke();
+  ctx.restore();
+ }
+ /* ミニマップと残り距離 */
+ const mw=$('mini').clientWidth-28;
+ H.forEach(h=>{const d=$('md'+h.i);d.style.left=(14+mw*Math.min(1,xs[h.i]/CFG.dist))+'px'});
+ const rest=Math.max(0,Math.ceil((CFG.dist-lead)/10)*10);$('rest').textContent=rest>0?'残り '+rest+'m':'';
+ return xs;
+}
+/* ===== 実況の声 (Web Speech API の日本語音声。端末に入っている声を使う) ===== */
+const VOICE={on:true,rate:1.22,pitch:1.05};
+try{if(localStorage.getItem('derby-voice')==='off')VOICE.on=false}catch(e){}
+const canSpeak='speechSynthesis' in window;let jaVoice=null;
+function pickVoice(){try{const vs=speechSynthesis.getVoices();jaVoice=vs.find(v=>/^ja/i.test(v.lang)&&/Kyoko|Otoya|Google|Microsoft/i.test(v.name))||vs.find(v=>/^ja/i.test(v.lang))||null}catch(e){}}
+if(canSpeak){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+/* mode: 'cut'=いま話している声を切って話す / 'queue'=後ろに並べる / 既定=話している最中なら捨てる */
+function speak(t,o){o=o||{};if(!VOICE.on||!canSpeak||FAST)return;
+ try{if(o.mode==='cut')speechSynthesis.cancel();else if(o.mode!=='queue'&&(speechSynthesis.speaking||speechSynthesis.pending))return;
+  const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=o.rate||VOICE.rate;u.pitch=o.pitch||VOICE.pitch;u.volume=1;speechSynthesis.speak(u)}catch(e){}}
+function unlockVoice(){if(!canSpeak)return;try{const u=new SpeechSynthesisUtterance('');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
+function voiceBtn(){$('bVoice').textContent=VOICE.on?'実況の声 ON':'実況の声 OFF';$('bVoice').setAttribute('aria-pressed',VOICE.on)}
+const nmV=i=>`${i+1}番 ${H[i].name}`;
+function call(txt,v,o){$('call').innerHTML='<span class="mic">実況</span>'+txt;if(v)speak(v===true?txt:v,o)}
+const nm=i=>`${'①②③④⑤⑥⑦⑧'[i]}${H[i].name}`;
+const whip=()=>{noise(.025,.55,4200,'highpass');tone(2600,.02,'square',.03)};
+function cheer(v,ms){crowdVol(v,.08);setTimeout(()=>crowdVol(.07,1.2),FAST?ms/8:ms)}
+
+async function runRace(){
+ phase='race';setupRace();
+ $('paddock').style.display='none';$('result').classList.remove('on');$('raceWrap').classList.add('on');$('call').classList.add('on');
+ $('bMain').disabled=true;$('bNew').disabled=true;$('foot').textContent='';$('hint').textContent='画面をタップすると早送り';
+ $('mini').querySelectorAll('.dt').forEach(e=>e.remove());
+ H.forEach(h=>{const d=document.createElement('div');d.className='dt';d.id='md'+h.i;d.style.background=WAKU[h.i][0];d.style.color=WAKU[h.i][1];d.textContent=h.i+1;$('mini').appendChild(d)});
+ fit();race.cam=undefined;drawRace();
+ const fav=H.find(h=>h.rank===0);
+ call('各馬ゲートに収まりました',`${$('rn').querySelector('b').textContent.replace(/\d+m$/,'')}。一番人気は ${nmV(fav.i)}。各馬ゲートに収まりました`,{mode:'cut',rate:1.15});
+ fanfare();await sleep(2600);
+ clunk();taiko();vib(40);crowdOn();cheer(.14,900);call('スタートしました!',true,{mode:'cut',rate:1.3,pitch:1.15});
+ const order=race.order,winner=order[0],last=order[order.length-1];
+ let prev=performance.now(),hoof=0,whipT=0,sumT=4;const tEnd=race.T[last]+1.4;
+ let reached=false,callT=0,slow=false;
+ await new Promise(res=>{
+  function f(now){
+   let dt=Math.min(.05,(now-prev)/1000);prev=now;
+   if(now<race.stopUntil){requestAnimationFrame(f);return}
+   const xs0=H.map(h=>posAt(h.i,race.t));const lead0=Math.max(...xs0);
+   /* ゴール前100mで先頭2頭が僅差なら少しだけスロー(映像のみ。着順は決定済み) */
+   slow=!race.winnerDone&&lead0>CFG.dist-110&&race.T[order[1]]-race.T[winner]<.25&&race.speed===1;
+   const sp=(FAST?6:1)*race.speed*(slow?.5:1);race.t+=dt*sp;
+   const t=race.t,xs=drawRace();
+   $('app').classList.toggle('slow',slow);
+   /* 蹄の音とムチ */
+   hoof+=dt*sp;if(hoof>(reached?.085:.11)&&t<race.T[last]){hoof=0;noise(.04,.10+(reached?.12:0),220,'lowpass')}
+   if(reached&&!race.winnerDone){whipT-=dt*sp;if(whipT<=0){whip();whipT=.18+rand()*.35}}
+   /* 実況 */
+   const allRank=H.map(h=>h.i).sort((a,b)=>xs[b]-xs[a]);
+   callT-=dt*sp;sumT-=dt*sp;
+   if(!race.winnerDone){
+    const L=allRank[0];
+    if(L!==race.lastLeader&&t>1.2&&callT<=0){
+     if(race.lastLeader<0)call(`ハナを切ったのは ${nm(L)}`,`ハナを切ったのは ${nmV(L)}`);
+     else{call(`${nm(L)} が先頭に!`,`${nmV(L)}、先頭に立った!`,{mode:reached?'cut':undefined,pitch:1.15});if(reached)cheer(.24,700)}
+     race.lastLeader=L;callT=1.6}
+    else if(race.lastLeader<0&&t>1.2){race.lastLeader=L}
+    const Z=allRank[allRank.length-1];
+    if(Z!==race.lastLast&&t>3&&callT<=0&&!reached){call(`最後方は ${nm(Z)}`,`最後方は ${Z+1}番`);race.lastLast=Z;callT=1.6}
+    if(!reached&&sumT<=0&&t>3){sumT=4.5;call(`先頭 ${nm(allRank[0])}、2番手 ${nm(allRank[1])}`,`先頭は${allRank[0]+1}番、2番手に${allRank[1]+1}番、3番手${allRank[2]+1}番`)}
+   }
+   const leadX=Math.max(...xs);
+   if(!reached&&leadX>CFG.dist-260){reached=true;call('さあ最後の直線! 外から何が来る!',`さあ最後の直線! 先頭は${allRank[0]+1}番! 外から何が来る!`,{mode:'cut',rate:1.35,pitch:1.2});cheer(.2,1500);$('app').classList.add('reach');heartbeat(true)}
+   if(reached&&!race.winnerDone&&!race.said200&&leadX>CFG.dist-120){race.said200=true;const a=allRank[0],b=allRank[1];call(`${nm(a)}か! ${nm(b)}か!`,`${a+1}番か! ${b+1}番か!`,{mode:'cut',rate:1.45,pitch:1.3})}
+   /* 1着 */
+   if(!race.winnerDone&&t>=race.T[winner]){
+    race.winnerDone=true;heartbeat(false);$('app').classList.remove('slow');
+    const close=race.T[order[1]]-race.T[winner]<CFG.photoGap;
+    race.stopUntil=performance.now()+CFG.hitStop;flash();shake();taiko();vib([60,30,90]);cheer(.32,1800);
+    if(close){race.photo='win';call('並んでゴール!','並んでゴールイン!',{mode:'cut',rate:1.35,pitch:1.2})}
+    else{stamp('1着 '+(winner+1),'#ffb627');call(`${nm(winner)} 1着でゴール!`,`${nmV(winner)}、いまゴールイン!`,{mode:'cut',rate:1.3,pitch:1.25});winJingle()}
+   }
+   if(race.photo==='win'&&t>=race.T[order[1]]+.05){race.photo=null;race.stopUntil=Infinity;photo(order[0],order[1],'1着').then(()=>{stamp('1着 '+(winner+1),'#ffb627');call(`写真判定の結果、${nm(winner)} 1着!`,`写真判定の結果、1着は ${nmV(winner)}!`,{mode:'cut',pitch:1.2});winJingle();cheer(.3,1500);race.stopUntil=0;prev=performance.now()})}
+   /* 最下位 */
+   if(!race.lastDone&&t>=race.T[last]){
+    race.lastDone=true;$('app').classList.remove('reach');
+    const close=race.T[last]-race.T[order[order.length-2]]<CFG.photoGap;
+    if(close){race.stopUntil=Infinity;photo(last,order[order.length-2],'最下位').then(()=>{lastHit();race.stopUntil=0;prev=performance.now()})}
+    else{race.stopUntil=performance.now()+CFG.hitStop;lastHit()}
+   }
+   if(t<tEnd)requestAnimationFrame(f);else res();
+  }
+  function lastHit(){stamp('最下位 '+(last+1),'#ff6a4d');flash();shake();tone(180,.5,'sawtooth',.09,0,60);noise(.3,.4,300,'lowpass');vib([90,40,90]);call(`最下位は ${nm(last)}`,`そして最下位は、${nmV(last)}`,{mode:'queue',rate:1.15,pitch:.95})}
+  requestAnimationFrame(f);
+ });
+ crowdOff();$('hint').textContent='';$('app').classList.remove('slow');
+ await sleep(500);
+ showResult();
+}
+function winJingle(){[523,659,784,1047,784,1047].forEach((f,i)=>{tone(f,.18,'square',.05,.35+i*.11);tone(f/2,.18,'triangle',.05,.35+i*.11)})}
+function photo(a,b,label){
+ return new Promise(async res=>{
+  $('photoT').textContent=`${label}は ${a+1}番と${b+1}番`;$('photo').classList.add('on');speak(`写真判定です。${label}は ${a+1}番と${b+1}番`,{mode:'queue',rate:1.2});heartbeat(true);crowdVol(.04,.3);
+  await sleep(2600);heartbeat(false);$('photo').classList.remove('on');flash();taiko();res();
+ });
+}
+async function showResult(){
+ phase='result';
+ const o=race.order,w=o[0],l=o[o.length-1];
+ $('raceWrap').classList.remove('on');$('call').classList.remove('on');
+ const R=$('result');R.classList.add('on');
+ R.innerHTML=`<div class="res win"><span class="pos">1着</span>${wakuHTML(w)}<div class="who">${H[w].name}<small>${PAY[H[w].tier].t}(勝率${Math.round(H[w].win*100)}%) ── ${PAY[H[w].tier].win}</small></div></div>`+
+  `<div class="mids">${o.slice(1,-1).map((i,k)=>`${k+2}着 ${i+1}番`).join(' / ')}</div>`+
+  `<div class="res last"><span class="pos">最下位</span>${wakuHTML(l)}<div class="who">${H[l].name}<small>この馬を選んだ人がひとくち</small></div></div>`;
+ const rs=R.querySelectorAll('.res');
+ rs[0].classList.add('in');taiko();await sleep(450);rs[1].classList.add('in');tone(160,.4,'sawtooth',.07,0,70);
+ speak(`${w+1}番を選んだ人、${PAY[H[w].tier].win.replace('1着なら ','')}。${l+1}番を選んだ人は、ひとくち!`,{mode:'queue',rate:1.15});
+ $('bMain').textContent='次のレース';$('bMain').disabled=false;$('bNew').disabled=true;
+}
+function toPaddock(){
+ phase='paddock';newField();
+ $('result').classList.remove('on');$('paddock').style.display='';
+ $('bMain').textContent='発走';$('bNew').disabled=false;
+ $('foot').textContent='全員1頭を選んで声に出す(相乗りOK)。最下位の馬を選んだ人が飲む。';
+}
+$('bMain').addEventListener('click',()=>{ac();unlockVoice();if(phase==='paddock')runRace();else if(phase==='result')toPaddock()});
+$('bNew').addEventListener('click',()=>{ac();if(phase==='paddock'){raceNo--;newField();clunk()}});
+cv.addEventListener('pointerdown',()=>{if(phase==='race'&&race){race.speed=race.speed>1?1:3;$('hint').textContent=race.speed>1?'早送り中(もう一度タップで戻す)':'画面をタップすると早送り'}});
+$('bVoice').addEventListener('click',()=>{VOICE.on=!VOICE.on;try{localStorage.setItem('derby-voice',VOICE.on?'on':'off')}catch(e){}if(!VOICE.on&&canSpeak)speechSynthesis.cancel();else speak('実況、入ります',{mode:'cut'});voiceBtn()});
+voiceBtn();
+window.addEventListener('resize',()=>{if(phase==='race')fit()});
+let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});wake();
+newField();
+</script>
+<script src="../terms.js"></script>
+</body>
+</html>
