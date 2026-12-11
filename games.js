@@ -191,6 +191,14 @@ window.GAMES = [
     emoji: '🏇',
     accent: '#FFB627',
     file: 'games/nomi-derby.html'
+  },
+  {
+    id: 'unmei-roulette',
+    title: '運命ルーレット',
+    tagline: '店を出たあとの行き先を運命で決める。全員に拒否権が1回ずつ。決まったら全員が従う。',
+    emoji: '🔮',
+    accent: '#E8B84A',
+    file: 'games/unmei-roulette.html'
   }
 
   // 新しいゲームはこの下に追加していく
