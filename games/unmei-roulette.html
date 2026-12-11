@@ -8,6 +8,7 @@
 <!--
  運命ルーレット: 店を出た後の行き先を、全員の拒否権(1人1回)のあとに運命で決める。結果には全員が従う。
  要件: Project「飲み会ゲームアプリの作成」claude/unmei-roulette-requirements.md
+ 低確率の意味不明な演出(再点火・空へ爆散・巻き戻し・ニセ決定・巨大化): 結果を先に確定した後の見た目だけ。盤は必ず確定済みの区画に止まる。
  公平性: 残った候補から一様確率で1つを選ぶ。crypto.getRandomValues + リジェクション法(剰余の偏りを除く)。
   回転の見た目(演出)は、先に決めた結果に合わせて作るだけで、結果には影響しない。重み付け・ノイズ処理は一切しない。
  演出の参考: 桜井政博「ゲーム作るには」の要約集 kociden/sakurai-skill (非公式) https://github.com/kociden/sakurai-skill
@@ -50,13 +51,18 @@ h1{margin:4px 0 0;font-family:'Dela Gothic One';font-size:24px;letter-spacing:.1
 .chip.ng::after{content:"✕";position:absolute;right:8px;top:2px;font-size:22px;color:#ff5a6e;text-decoration:none}
 .chip:disabled{opacity:.4;pointer-events:none}
 /* ルーレット */
-#wheelWrap{position:relative;width:min(92vw,400px,50vh);aspect-ratio:1;margin-top:6px}
+#wheelWrap{position:relative;z-index:5;width:min(92vw,400px,50vh);aspect-ratio:1;margin-top:6px}
 #wheel{width:100%;height:100%;display:block}
 #ptr{position:absolute;left:50%;top:-6px;width:0;height:0;transform:translateX(-50%);border-left:15px solid transparent;border-right:15px solid transparent;border-top:30px solid #ff5a6e;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));z-index:2}
 #res{width:min(100%,480px);text-align:center;min-height:90px}
 #res .big{display:block;font-family:'Dela Gothic One';font-size:clamp(30px,10vw,46px);color:#ffd36b;text-shadow:0 0 18px rgba(255,211,107,.6);line-height:1.2;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
 #res .rule{display:block;margin-top:6px;font-weight:900;font-size:14px;color:#f1ecff}
 @keyframes pop{from{transform:scale(2.2);opacity:0}to{transform:none;opacity:1}}
+#cap{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);font-family:'Dela Gothic One';font-size:clamp(34px,11vw,64px);color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;letter-spacing:.06em;white-space:nowrap;opacity:0;pointer-events:none;z-index:8;text-shadow:0 0 20px #ff5a6e}
+#cap.go{animation:capi .35s cubic-bezier(.2,1.8,.4,1) forwards,capo .3s ease-in 1.1s forwards}
+@keyframes capi{from{opacity:0;transform:translate(-50%,-50%) scale(2.6) rotate(-6deg)}to{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}}
+@keyframes capo{to{opacity:0}}
+#wheelWrap.fast canvas{filter:blur(1.6px) saturate(1.5) brightness(1.2)}
 #ng{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(2.4) rotate(-8deg);font-family:'Dela Gothic One';font-size:clamp(70px,22vw,120px);color:#ff5a6e;-webkit-text-stroke:3px #000;paint-order:stroke fill;opacity:0;pointer-events:none;z-index:8}
 #ng.go{animation:ngi .5s cubic-bezier(.2,1.6,.4,1) forwards,ngo .25s ease-in .55s forwards}
 @keyframes ngi{to{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-8deg)}}
@@ -79,11 +85,15 @@ h1{margin:4px 0 0;font-family:'Dela Gothic One';font-size:24px;letter-spacing:.1
 <body>
 <div id="app"></div>
 <div id="ng">NG</div>
+<div id="cap"></div>
 <div id="flash"></div>
 <canvas id="fx"></canvas>
 <script>
 /* ===== 調整値 ===== */
-const CFG={minPeople:2,maxPeople:12,maxCands:12,minSpin:3,spinSec:5.6};
+const CFG={minPeople:2,maxPeople:12,maxCands:12,minSpin:3,spinSec:5.6,
+ gagRate:.12,                                   /* 意味不明な演出が出る確率(1回の抽選あたり)。結果とは無関係 */
+ gagW:{a:3,b:2,c:3,d:3,e:2}};                   /* a=再点火 b=空へ飛んで爆散 c=巻き戻し d=ニセ決定 e=巨大化 */
+const TAU=Math.PI*2;
 const DEF=[
  ['カラオケ','最初の1曲は幹事が歌う'],['次の居酒屋','乾杯からやり直し'],['バー','最初の一杯は全員同じ酒'],['ラーメン','〆は全員で同じ味'],
  ['ボウリング','最下位が次の店の乾杯の音頭'],['ダーツ','負けた人はひとくち'],['ゲームセンター','最初の1プレイは全員で1台'],['宅飲み','買い出しじゃんけんの負けが行く'],
@@ -103,7 +113,10 @@ function rand(){return rnd32()/4294967296}
 let AC;function ac(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
 function tone(f,d,type,v,delay,f2){try{const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime+(delay||0);o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
 function noise(d,v,fq,type){try{const a=ac(),n=Math.floor(a.sampleRate*d),b=a.createBuffer(1,n,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*(1-i/n);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type=type||'bandpass';f.frequency.value=fq||1000;g.gain.value=v;s.connect(f).connect(g).connect(a.destination);s.start()}catch(e){}}
-const tick=v=>{tone(1400+Math.random()*200,.03,'square',v||.05);noise(.02,.2,3000)};
+let lastTick=0;const tick=v=>{const n=performance.now();if(n-lastTick<22)return;lastTick=n;tone(1400+Math.random()*200,.03,'square',v||.05);noise(.02,.2,3000)};
+const whoosh=()=>tone(180,1.4,'sawtooth',.05,0,1800);
+const boom=()=>{tone(70,1,'sine',.9,0,25);noise(.5,.8,200,'lowpass')};
+function cap(t){const c=$('cap');c.textContent=t;c.className='';void c.offsetWidth;c.className='go'}
 const taiko=()=>{tone(100,.3,'sine',.7,0,50);noise(.12,.45,380,'lowpass')};
 const ngSnd=()=>{tone(220,.35,'sawtooth',.09,0,70);noise(.18,.4,500,'lowpass')};
 function fanfare(){const n=[392,523,659,784,659,784,1047],l=[.12,.12,.12,.26,.12,.12,.5];let t=0;n.forEach((f,i)=>{tone(f,l[i]+.05,'square',.055,t);tone(f*1.005,l[i]+.05,'sawtooth',.025,t);t+=l[i]})}
@@ -213,27 +226,69 @@ function renderSpin(capped){
  requestAnimationFrame(drawWheel);
  $('bspin').onclick=spin;
 }
+/* 意味不明な演出(低確率)。どれも見た目だけで、盤は必ず先に決めた区画に止まる */
+function chooseGag(){
+ const q=new URLSearchParams(location.search).get('gag');if(q&&CFG.gagW[q])return q;
+ if(rand()>=CFG.gagRate)return null;
+ const w=CFG.gagW;let r=rand()*Object.values(w).reduce((a,b)=>a+b,0);
+ for(const k in w){r-=w[k];if(r<0)return k}return 'a';
+}
 async function spin(){
  if(st.spun)return;st.spun=true;ac();$('bspin').disabled=true;                     /* 再抽選は不可 */
- const n=st.W.length,a=Math.PI*2/n;
+ const n=st.W.length,a=TAU/n;
  const idx=pickIndex(n);                                                              /* ★結果を先に確定(一様) */
  st.res=st.W[idx];
+ const gag=chooseGag();                                                               /* 演出の種類は結果と独立に決める */
+ const wrap=$('wheelWrap');
  const j=(rand()-.5)*.7,theta=(idx+.5+j)*a;                                           /* 盤の止まり位置は選ばれた区画の内側(見た目のみ) */
- const turns=6+Math.floor(rand()*3),end=Math.PI*2*turns-theta,R0=R;
- const T=CFG.spinSec*(FAST?.1:1)*1000;let speedUp=false,last=-1,reach=false;
+ const turns=6+Math.floor(rand()*3),end=TAU*turns-theta,R0=R;
+ const SC=FAST?.1:1,T=CFG.spinSec*1000;let skip=false,last=-1,reach=false;
  $('hint').textContent='画面をタップで早送り';
- const t0=performance.now();let skip=false;const onTap=()=>{skip=true};document.addEventListener('pointerdown',onTap,{once:true});
- await new Promise(res=>{(function f(now){
-  let u=Math.min(1,(now-t0)/(skip?1:T));if(skip){u=1}
-  const e=1-Math.pow(1-u,4.2);                                                       /* 終盤ほどゆっくり(緩急) */
-  R=R0+(end-R0)*e;
-  const k=Math.floor((((-R)%(Math.PI*2))+Math.PI*2)%(Math.PI*2)/a);
-  if(k!==last){last=k;tick(.05)}
-  if(!reach&&u>.8&&!skip){reach=true;app.classList.add('reach');heartbeat(true)}
-  drawWheel();
+ const onTap=()=>{skip=true};document.addEventListener('pointerdown',onTap,{once:true});
+ const eo=p=>u=>1-Math.pow(1-u,p),eio=u=>u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+ const anim=(from,to,ms,ease,extra)=>new Promise(res=>{const t0=performance.now();(function f(now){
+  const u=skip?1:Math.min(1,(now-t0)/(ms*SC));R=from+(to-from)*ease(u);
+  const k=Math.floor((((-R)%TAU)+TAU)%TAU/a);if(k!==last){last=k;tick(.05)}
+  if(extra)extra(u);drawWheel();
   if(u<1)requestAnimationFrame(f);else res()})(t0)});
+ const tense=u=>{if(!reach&&u>.8&&!skip){reach=true;app.classList.add('reach');heartbeat(true)}};     /* 終盤の緊張(スロー+心音) */
+ const fastOn=on=>wrap.classList.toggle('fast',on);
+ const reset=()=>{wrap.style.transform='';wrap.style.opacity='';fastOn(false)};
+ const end2=(from,extra)=>end+TAU*(Math.ceil((from-end)/TAU)+extra);                   /* from より先で end と同じ向きの角度 */
+ if(!gag){await anim(R0,end,T,eo(4.2),tense)}
+ else if(gag==='a'){                                                                  /* 止まりかけて、ありえない速度で再回転 */
+  const M=end-TAU*2-.45*a;await anim(R0,M,T*.85,eo(4.2),tense);
+  await sleep(450);app.classList.remove('reach');heartbeat(false);
+  cap('再点火!!');whoosh();flash();shake();vib([40,30,120]);fastOn(true);
+  await anim(M,end2(M,26),2800,eo(3.2),u=>{if(u>.7)fastOn(false)});
+ }else if(gag==='b'){                                                                 /* 空へ飛んで爆散→再出現して回り直す */
+  await anim(R0,R0+TAU*3,900,eo(2));
+  cap('発射!');whoosh();fastOn(true);
+  await anim(R,R+TAU*22,1500,u=>u*u,u=>{wrap.style.transform=`translateY(${-u*u*150}vh) scale(${1-.55*u}) rotate(${u*u*50}deg)`});
+  wrap.style.opacity=0;wrap.style.transform='';fastOn(false);
+  boom();flash();shake();vib([80,40,160]);burst(320,['#ffd36b','#fff','#ff5a6e','#7bd6ff','#e8564f','#5fbf6a'],innerWidth/2,50);cap('爆散!!');
+  await sleep(1100);
+  cap('……再回転');wrap.style.opacity=1;whoosh();
+  const Rc=R,E=end2(Rc,5);
+  await anim(Rc,E,T*.9,eo(4.2),u=>{wrap.style.transform=`scale(${u<.12?.15+.85*(u/.12):1})`;tense(u)});
+ }else if(gag==='c'){                                                                 /* 巻き戻し */
+  const M=end-TAU*3-.3*a;await anim(R0,M,T*.85,eo(4.2),tense);
+  await sleep(350);app.classList.remove('reach');heartbeat(false);
+  cap('巻き戻し!');whoosh();shake();
+  await anim(M,M-TAU*2,900,eio);
+  await anim(M-TAU*2,end2(M-TAU*2,4),2600,eo(4));
+ }else if(gag==='d'){                                                                 /* ニセ決定: 別の区画に止まり、「待った」で回り直す */
+  const f=(idx+1+pickIndex(n-1))%n,thF=(f+.5+(rand()-.5)*.7)*a,endF=TAU*turns-thF;
+  await anim(R0,endF,T,eo(4.2),tense);
+  app.classList.remove('reach');heartbeat(false);tone(880,.4,'triangle',.1);cap('決まった…?');
+  await sleep(1000);cap('と思ったか');await sleep(500);whoosh();shake();
+  await anim(endF,end2(endF,3),2300,eo(3));
+ }else if(gag==='e'){                                                                 /* 巨大化: 止まる直前に盤が画面を覆う */
+  let said=false;
+  await anim(R0,end,T,eo(4.2),u=>{tense(u);const g=u>.72?Math.sin(Math.PI*Math.min(1,(u-.72)/.26)):0;wrap.style.transform=`scale(${1+1.7*g})`;if(g>.3&&!said){said=true;cap('でかい!!');shake();tone(110,.5,'sawtooth',.1,0,60)}});
+ }
  document.removeEventListener('pointerdown',onTap);
- R=end;drawWheel();heartbeat(false);app.classList.remove('reach');
+ reset();R=end;drawWheel();heartbeat(false);app.classList.remove('reach');
  /* 結果の瞬間: 止め(170ms)+フラッシュ+振動 → 宣告 */
  await sleep(170);flash();shake();taiko();vib([60,40,120]);
  await sleep(200);
